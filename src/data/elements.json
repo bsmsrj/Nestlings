@@ -1,0 +1,49 @@
+{
+  "elements": {
+    "Dust": {
+      "id": "Dust",
+      "eyeColour": "dark_brown",
+      "eyeColourLabel": "Dark Brown",
+      "eyeHex": "#331E14",
+      "eyeIrisHex": "#523222",
+      "badgeHex": "#A87C56",
+      "description": "Common dusk-born earth resonance with a glossy dark-brown iris and crisp white highlight."
+    },
+    "Tide": {
+      "id": "Tide",
+      "eyeColour": "blue",
+      "eyeColourLabel": "Sapphire Blue",
+      "eyeHex": "#1D4ED8",
+      "eyeIrisHex": "#38BDF8",
+      "badgeHex": "#38BDF8",
+      "description": "Rare water-attuned resonance found near dew-kissed park ponds."
+    },
+    "Moss": {
+      "id": "Moss",
+      "eyeColour": "green",
+      "eyeColourLabel": "Emerald Green",
+      "eyeHex": "#15803D",
+      "eyeIrisHex": "#4ADE80",
+      "badgeHex": "#4ADE80",
+      "description": "Verdant canopy resonance thriving in quiet park corners."
+    },
+    "Ember": {
+      "id": "Ember",
+      "eyeColour": "red",
+      "eyeColourLabel": "Crimson Red",
+      "eyeHex": "#B91C1C",
+      "eyeIrisHex": "#F87171",
+      "badgeHex": "#F87171",
+      "description": "Warm hearth-fire resonance glinting across sunset rooftops."
+    },
+    "Spark": {
+      "id": "Spark",
+      "eyeColour": "violet",
+      "eyeColourLabel": "Electric Violet",
+      "eyeHex": "#6D28D9",
+      "eyeIrisHex": "#C084FC",
+      "badgeHex": "#C084FC",
+      "description": "High-voltage twilight resonance humming near city street lamps."
+    }
+  }
+}

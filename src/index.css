@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+@keyframes flicker-run-cycle {
+  0%, 24.99% { background-position: 0% 0%; }
+  25%, 49.99% { background-position: 33.333% 0%; }
+  50%, 74.99% { background-position: 66.666% 0%; }
+  75%, 100% { background-position: 100% 0%; }
+}

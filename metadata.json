@@ -1,0 +1,6 @@
+{
+  "name": "Nestlings: Milestone 1",
+  "description": "3D pet catching game set in a dusk city block and park corner. Master the Resonance Ring timing mini-game to catch Flicker, Mossle, and Rustle, roll rare eye elements and Royal variants, and complete your Encyclopedia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

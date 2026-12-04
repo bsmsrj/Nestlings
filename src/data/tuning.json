@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "royalOdds": 0.01,
+  "perfectWindowDefault": 0.05,
+  "goodWindowDefault": 0.12,
+  "latencyToleranceMs": 45,
+  "targetRingNormalizedRadius": 0.32,
+  "respawnDelayMs": 3000000,
+  "respawnVarianceMs": 300000,
+  "normalSpeed": 6.0,
+  "sneakSpeed": 3.0,
+  "startleDistanceMeters": 7.5,
+  "catchRangeMeters": 3.8,
+  "quickWalkDistanceRooftop": 6.8,
+  "quickWalkDistanceStreet": 6.4
+}

@@ -1,0 +1,40 @@
+{
+  "habitats": {
+    "city": {
+      "id": "city",
+      "name": "City Block & Rooftops",
+      "description": "Warm dusk rooftops, sandstone ledges, and glowing street lamps.",
+      "elementWeights": {
+        "Dust": 0.85,
+        "Spark": 0.10,
+        "Ember": 0.05,
+        "Moss": 0.0,
+        "Tide": 0.0
+      }
+    },
+    "park": {
+      "id": "park",
+      "name": "Park Corner",
+      "description": "Soft grass, mossy oaks, and tranquil pondside lanterns.",
+      "elementWeights": {
+        "Moss": 0.80,
+        "Dust": 0.15,
+        "Tide": 0.05,
+        "Ember": 0.0,
+        "Spark": 0.0
+      }
+    },
+    "alley": {
+      "id": "alley",
+      "name": "Brick Alleyway",
+      "description": "Narrow city passage lined with warm string lights, crates, and shiny bottle caps.",
+      "elementWeights": {
+        "Dust": 0.85,
+        "Spark": 0.10,
+        "Ember": 0.05,
+        "Moss": 0.0,
+        "Tide": 0.0
+      }
+    }
+  }
+}

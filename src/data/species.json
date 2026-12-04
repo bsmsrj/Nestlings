@@ -1,0 +1,86 @@
+{
+  "species": [
+    {
+      "id": "flicker",
+      "name": "Flicker",
+      "subtitle": "The Rooftop City Bird",
+      "difficultyClass": "common",
+      "habitat": "city",
+      "habitatLabel": "City: Rooftops & Lamp Posts",
+      "feel": "Glowing rooftop bird",
+      "personality": "Calm, easy. Teaches the basic throw.",
+      "ringTone": "chime",
+      "ringToneLabel": "Harmonic Chime",
+      "catchCharacter": "Lv1 Common — Fast timing ring with randomized sweet spot",
+      "catchTips": "Sneak up carefully without startling Flicker. Watch the golden ring contract and release inside the randomized green sweet spot!",
+      "ringDurationMs": 1500,
+      "ringSpeed": 1.0,
+      "startledRingSpeed": 1.65,
+      "perfectWindow": 0.05,
+      "goodWindow": 0.12,
+      "requiresSneak": true,
+      "fleeSpeedMultiplier": 1.6,
+      "conceptArt": "/assets/concept/flicker.jpg",
+      "colors": {
+        "primary": "#EA7328",
+        "secondary": "#FCD379",
+        "accent": "#FFE89E"
+      }
+    },
+    {
+      "id": "mossle",
+      "name": "Mossle",
+      "subtitle": "The Sleepy Park Pet",
+      "difficultyClass": "common",
+      "habitat": "park",
+      "habitatLabel": "Park: Green Corners & Trees",
+      "feel": "Sleepy round fox-cat",
+      "personality": "Drowsy and gentle, but relocates and tightens its ring if startled.",
+      "ringTone": "hum",
+      "ringToneLabel": "Soft Forest Hum",
+      "catchCharacter": "Lv1 Common — Brisk ring shrink speed with sneak window bonus",
+      "catchTips": "Hold Shift or Crouch to sneak up while Mossle is dozing. Startling it makes it run to a new spot and shrinks its sweet spot!",
+      "ringDurationMs": 1550,
+      "ringSpeed": 1.0,
+      "startledRingSpeed": 1.65,
+      "perfectWindow": 0.055,
+      "goodWindow": 0.13,
+      "sneakBonusWindow": 0.02,
+      "requiresSneak": true,
+      "fleeSpeedMultiplier": 1.45,
+      "conceptArt": "/assets/concept/mossle.jpg",
+      "colors": {
+        "primary": "#6E8F4E",
+        "secondary": "#F5EFE0",
+        "accent": "#466330"
+      }
+    },
+    {
+      "id": "rustle",
+      "name": "Rustle",
+      "subtitle": "The Alley Raccoon",
+      "difficultyClass": "common",
+      "habitat": "alley",
+      "habitatLabel": "City Alleys & Crates",
+      "feel": "Fast raccoon-like, bottle-cap treasure",
+      "personality": "Fast and mischievous; clutches a shiny bottle-cap treasure.",
+      "ringTone": "rattle",
+      "ringToneLabel": "Bottle-Cap Rattle",
+      "catchCharacter": "Lv1 Common — Snappy ring shrink speed with random sweet spots",
+      "catchTips": "Corner Rustle in the brick alleyways and release inside the randomized sweet spot before it bolts to another hiding spot!",
+      "ringDurationMs": 1450,
+      "ringSpeed": 1.05,
+      "startledRingSpeed": 1.65,
+      "perfectWindow": 0.05,
+      "goodWindow": 0.12,
+      "requiresSneak": false,
+      "fleeSpeedMultiplier": 1.55,
+      "conceptArt": "/assets/concept/rustle.jpg",
+      "colors": {
+        "primary": "#786A63",
+        "secondary": "#EDE4D7",
+        "accent": "#3B312E"
+      }
+    }
+  ]
+}
