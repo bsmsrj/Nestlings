@@ -1,0 +1,90 @@
+{
+  "game": "Nestlings",
+  "document": "evolution-system",
+  "owner": "Basim Sirajudeen (@bsmsrj)",
+  "as_of": "2026-12-13",
+  "names_approved_on": "2026-12-04",
+  "names_supersede": "2026-11-02 name set (see retired_names)",
+  "sources": [
+    "Owner's approved design images, copied from the 'Nestlings - Evolution Designs' Google Drive folder (per-species folders, files named creature + stage + name)",
+    "'Nestlings - Evolution Names' Google Doc, renamed set approved 2026-12-04",
+    "Design decisions locked with the owner on WhatsApp, 2026-10-29 to 2026-11-03"
+  ],
+  "global_rules": {
+    "forms_per_species": 4,
+    "creature_level_cap": 50,
+    "stage_unlocks": {
+      "2": { "creature_level": 13 },
+      "3": { "creature_level": 34 },
+      "4": { "creature_level": 50, "bond_percent": 100 }
+    },
+    "bond_note": "Bond gates only the final evolution. Bond ceilings follow creature level, not evolution stage: 60% below level 34, 85% from level 34, 100% at level 50; completing the third evolution removes the bond cap entirely.",
+    "evolution_is_optional": true,
+    "decline_behavior": "The offer appears once per threshold. A declined pet keeps levelling on its current form's multipliers, gets no repeat pop-ups, and can be evolved later from the pet's options menu. No stat potential is lost by waiting.",
+    "stat_multipliers_total_not_compounded": { "2": 1.25, "3": 1.5, "4": 2.0 },
+    "multiplier_stats": ["Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed"],
+    "post_final_stat_training": "After the final evolution only: training medals add permanent stat points (Bronze/Silver/Gold = +1/+2/+3, cap +10 per stat, 200 banked training XP per point).",
+    "relative_size_scale_approx": { "1": 1.0, "2": 1.5, "3": 2.0, "4": 2.75 },
+    "size_note": "Stage 4 must read clearly bigger and grander. Pet scale is species-specific, based on the real-life animal against an average adult person.",
+    "sexes_stat_identical": true,
+    "pacing_targets": { "level_13": "~1 week", "level_34": "~4-5 weeks", "level_50": "~8-9 weeks", "assumption": "~20-30 min/day of battles and mini-games" },
+    "m4_caveat": "Battle balancing in milestone 4 may revisit the stat multipliers."
+  },
+  "species": [
+    {
+      "base": "Flicker",
+      "concept": "Glowing rooftop bird; ring tone is a chime.",
+      "sex_split": "separate male/female designs at every evolution stage",
+      "final_form_size_override": "at least 75% of player height (previewed ~77%), middle stages rebalanced; approved, not yet in game",
+      "folder": "flicker/",
+      "stages": [
+        { "stage": 1, "names": { "shared": "Flicker" }, "images": ["flicker/Flicker - Stage 1 - Base.jpg"] },
+        { "stage": 2, "names": { "male": "Flare", "female": "Flara" }, "images": ["flicker/Flicker - Stage 2 - Flare (male).jpg", "flicker/Flicker - Stage 2 - Flara (female).jpg"] },
+        { "stage": 3, "names": { "male": "Lumen", "female": "Lumina" }, "images": ["flicker/Flicker - Stage 3 - Lumen (male).jpg", "flicker/Flicker - Stage 3 - Lumina (female).jpg"] },
+        { "stage": 4, "names": { "male": "Helios", "female": "Aurora" }, "images": ["flicker/Flicker - Stage 4 - Helios (male).jpg", "flicker/Flicker - Stage 4 - Aurora (female).jpg"] }
+      ],
+      "chart": "flicker/Flicker - Evolution Chart.png"
+    },
+    {
+      "base": "Mossle",
+      "concept": "Sleepy round fox-cat of parks; hum cue; sneak-up catch.",
+      "sex_split": "stages 2-3 shared; male/female split only at the final form",
+      "design_note": "Stages 2-3 edited at the owner's request: more upright, smaller ears, to match the final forms.",
+      "folder": "mossle/",
+      "stages": [
+        { "stage": 1, "names": { "shared": "Mossle" }, "images": ["mossle/Mossle - Stage 1 - Base.jpg"] },
+        { "stage": 2, "names": { "shared": "Sprig" }, "images": ["mossle/Mossle - Stage 2 - Sprig.png"] },
+        { "stage": 3, "names": { "shared": "Bramble" }, "images": ["mossle/Mossle - Stage 3 - Bramble.png"] },
+        { "stage": 4, "names": { "male": "Thorn", "female": "Briar" }, "images": ["mossle/Mossle - Stage 4 - Thorn (male).jpg", "mossle/Mossle - Stage 4 - Briar (female).jpg"] }
+      ],
+      "chart": "mossle/Mossle - Evolution Chart.png"
+    },
+    {
+      "base": "Rustle",
+      "concept": "Fast raccoon-like alley pet with bottle-cap treasure; rattle cue; timing challenge.",
+      "sex_split": "shared design at all stages",
+      "design_note": "Stages 2-4 redesigned by the owner on 2026-11-02, replacing the earlier Rustle art.",
+      "folder": "rustle/",
+      "stages": [
+        { "stage": 1, "names": { "shared": "Rustle" }, "images": ["rustle/Rustle - Stage 1 - Base.jpg"] },
+        { "stage": 2, "names": { "shared": "Bandit" }, "images": ["rustle/Rustle - Stage 2 - Bandit.jpg"] },
+        { "stage": 3, "names": { "shared": "Outlaw" }, "images": ["rustle/Rustle - Stage 3 - Outlaw.jpg"] },
+        { "stage": 4, "names": { "shared": "Kingpin" }, "images": ["rustle/Rustle - Stage 4 - Kingpin.jpg"] }
+      ],
+      "chart": "rustle/Rustle - Evolution Chart.png"
+    }
+  ],
+  "retired_names": {
+    "flicker": ["Spark/Sparkle", "Gleam/Glimmer", "Daybreak/Dawn"],
+    "mossle": ["Sapling", "Thicket", "Sylvano/Sylvana"],
+    "rustle": ["Pilfer", "Brigand", "Ringleader"],
+    "crest_plume_concepts_left_out": ["Crestling", "Plumeling", "Highcrest", "Crownplume", "Soarcrest", "Grandplume"],
+    "unused_alternates_for_final_forms": ["Sol/Solara", "Mastermind", "Elder/Willow"]
+  },
+  "status": {
+    "names_and_designs": "approved by the owner",
+    "mechanics": "level thresholds, optional-evolution flow and multipliers built and tested in the milestone 3 dev build",
+    "in_game_models": "3D models not yet updated to these designs and names",
+    "pending": ["evolved-form in-game sizes", "full evolution-flow test for all three species"]
+  }
+}
