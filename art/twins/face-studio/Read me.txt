@@ -1,0 +1,12 @@
+NESTLINGS    /    HANA + HARU
+Neutral face study
+
+Double-click Face Studio.html to see both twins. It runs locally. Choose Eyes and then Side to judge eye depth, or drag to turn both models together. Scroll to zoom and Shift-drag to pan.
+
+Eye depth controls a small backward adjustment to the eye surfaces. Zero restores the original surface depth while retaining the new lid shapes. Reset restores 68% and the Lagoon iris colour (#269F9B). Choose a swatch, pick a colour or enter a six-digit hex code. Both twins update together. Save GLB downloads a separate copy of each twin with the current colour and depth. Reopening the viewer restores the defaults.
+
+Models/Twins - Face Studio.blend is the editable master. The Basis vertices match the approved retopology. On each Base object, the Eye depth shape key drives the eye layers for that twin. All four irises share the Nestlings Iris material. Edit Color 2 on the Twin iris colour node. The dark pupil, warm accent and catchlights are separate. For GLB exports with a custom colour use the viewer. Direct Blender export can omit the tint from the multiply node.
+
+In a GLB, update the base colour factor on Nestlings Iris to recolour the eyes. Set every morph target called Eye depth on that character to the same weight. The viewer uses a custom skin shader, so other viewers may light the skin differently.
+
+The models are neutral studies. Eye details follow the sculpted surface. Blink, gaze and expression rigging and game integration are still separate work.
