@@ -80,7 +80,7 @@ export function BreedingModal({
   const currentLevelCost = getLevelCost(playerLevel);
   const xpIntoLevel = Math.max(0, currentXp - currentLevelThreshold);
 
-  // Only Flickers are eligible for breeding in Milestone 2
+  // Only Flickers are eligible for breeding in Flicker
   const ownedFlickers = saveData.ownedPets.filter((p) => p.species === 'flicker');
 
   // Currently incubating parent IDs (prevent pairing a Flicker that is already sitting on an egg)
@@ -210,11 +210,11 @@ export function BreedingModal({
                 Nests & Breeding
               </h2>
               <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/40">
-                Milestone 2
+                Flicker
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-300 mt-1">
-              Pair your caught Flickers (1 male ♂ + 1 female ♀) in city nests to produce eggs.
+              Pair a male and a female Flicker to raise an egg together.
             </p>
           </div>
 
@@ -246,7 +246,7 @@ export function BreedingModal({
 
         {/* Modal Body / Scrollable Area */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
-          {(isDevMode || instantHatchTest) && (
+          {import.meta.env.DEV && (isDevMode || instantHatchTest) && (
             <div className="p-3 rounded-2xl bg-purple-950/40 border border-purple-400/30 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="px-2 py-0.5 rounded bg-purple-500/30 text-purple-200 font-bold text-[10px] border border-purple-400/40">
@@ -294,7 +294,7 @@ export function BreedingModal({
               <div className="flex items-start gap-2.5">
                 <span className="text-base leading-none">⚠️</span>
                 <div>
-                  <div className="font-bold text-amber-100">Hatch Gated · Waiting on Basim</div>
+                  <div className="font-bold text-amber-100">This egg needs attention</div>
                   <div className="mt-1 leading-relaxed text-amber-200/90">{gatedMessage}</div>
                 </div>
               </div>
@@ -664,7 +664,7 @@ export function BreedingModal({
             })}
           </div>
 
-          {/* Collapsible Design Decisions Waiting on Basim Audit Drawer */}
+          {import.meta.env.DEV && isDevMode && (
           <div className="rounded-2xl border border-amber-300/20 bg-[#161224] p-4 text-xs">
             <button
               onClick={() => setShowBasimDecisions((prev) => !prev)}
@@ -694,13 +694,13 @@ export function BreedingModal({
                 ))}
               </div>
             )}
-          </div>
+          </div>)}
         </div>
 
         {/* Footer */}
         <div className="p-4 sm:p-5 border-t border-amber-200/15 bg-[#110E1C] flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="text-slate-400 text-[11px]">
-            Walkable nests located in the Park Corner. Press <kbd className="px-1.5 py-0.5 bg-white/10 rounded font-mono text-amber-200">E</kbd> near a nest in the world to open this menu.
+            Find both nests beside the park path. Press <kbd className="px-1.5 py-0.5 bg-white/10 rounded font-mono text-amber-200">E</kbd> near a nest in the world to open this menu.
           </div>
           <button
             onClick={onClose}

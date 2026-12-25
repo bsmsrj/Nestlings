@@ -1,3 +1,4 @@
+import {gradeSync,type Pattern} from './heartbeat';
 import speciesData from '../data/species.json';
 import habitatsData from '../data/habitats.json';
 import elementsData from '../data/elements.json';
@@ -63,6 +64,8 @@ export interface CharacterConfig {
 
 export const STAT_ORDER: StatId[] = ['Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed'];
 
+export type TrainingStat = StatId|'Crit Rate'|'Crit Damage';
+export const TRAINING_STATS:TrainingStat[]=[...STAT_ORDER,'Crit Rate','Crit Damage'];
 export const STAT_COLORS: Record<StatId, { bg: string; text: string; border: string; hex: string }> = {
   Attack: { bg: 'bg-[#F4B171]/25', text: 'text-[#F6B87E]', border: 'border-[#F4B171]/50', hex: '#F4B171' },
   Defense: { bg: 'bg-[#FBE29A]/25', text: 'text-[#FDE68A]', border: 'border-[#FBE29A]/50', hex: '#FBE29A' },
@@ -373,7 +376,7 @@ export interface OwnedPet {
   /** Creature Progression: Stage at which player declined one-time evolution offer */
   evolutionDeclinedStage?: number;
   /** Post-final training: permanent stat points earned after stage 3 (approved 2026-11-01: Strike=Attack, Gauntlet=Speed, cap +10 per stat) */
-  trainedStats?: Partial<Record<StatId, number>>;
+  trainedStats?: Partial<Record<TrainingStat, number>>;
 }
 
 export interface EncyclopediaEntry {
@@ -440,17 +443,12 @@ export const ELEMENT_TO_EYE: Record<ElementId, EyeColourId> = {
   Spark: 'violet',
 };
 
-/**
- * Computes the normalized expanding-and-shrinking Resonance Ring radius in [0, 1] at a given elapsed time.
- * Incorporates species baseline speed, difficulty tier multiplier (Common..Legendary), and StartleStage speed penalty.
- */
-export function computeNormalizedRingRadius(
-  elapsedMs: number,
+export function ringPassMs(
   species: SpeciesConfig,
-  isStartled: boolean = false,
+  isStartled = false,
   difficultyClass?: CatchDifficultyClass,
-  startleStage: StartleStage = 0
-): number {
+  startleStage: StartleStage = 0,
+) {
   const effectiveClass = difficultyClass ?? species.difficultyClass ?? 'common';
   const tierCfg = CATCH_DIFFICULTY_TIERS[effectiveClass] || CATCH_DIFFICULTY_TIERS.common;
   const stageCfg = STARTLE_STAGE_CONFIG[startleStage] || STARTLE_STAGE_CONFIG[0];
@@ -460,7 +458,48 @@ export function computeNormalizedRingRadius(
     speed = species.startledRingSpeed * tierCfg.ringSpeedMultiplier;
   }
 
-  const effectiveDuration = species.ringDurationMs / Math.max(0.1, speed);
+  return species.ringDurationMs / Math.max(0.1, speed);
+}
+
+// Touch events can be delivered after multiple renders. Match the input time to the last committed frame.
+export interface RingFrame {
+  sampledAt: number;
+  committedAt: number;
+}
+export function lastVisibleRing(frames: readonly RingFrame[], releasedAt: number) {
+  for (let i = frames.length - 1; i >= 0; i--) {
+    if (frames[i].committedAt <= releasedAt) return frames[i].sampledAt;
+  }
+  return 0;
+}
+
+// A player releasing on a visible hit should keep its grade through a short render delay.
+// Never accept a frame from an earlier press or one more than 120 ms old.
+export function ringReleaseMs(elapsedMs: number, visibleMs: number, passMs: number, target: number) {
+  const actual = Math.max(70, elapsedMs);
+  if (visibleMs < 70 || visibleMs > actual || actual - visibleMs > 120) return actual;
+  const error = (ms: number) => Math.abs(Math.abs(1 - ((ms / passMs) % 2)) - target);
+  return error(visibleMs) < error(actual) ? visibleMs : actual;
+}
+
+export function missDirection(elapsedMs: number, passMs: number, target: number) {
+  const t = Math.max(0, elapsedMs) / passMs;
+  const pass = Math.floor(t);
+  return t - pass < (pass % 2 ? target : 1 - target) ? 'Early' : 'Late';
+}
+
+/**
+ * Computes the normalized expanding-and-shrinking Resonance Ring radius in [0, 1] at a given elapsed time.
+ * Incorporates species baseline speed, difficulty tier multiplier (Common..Legendary), and StartleStage speed penalty.
+ */
+export function computeNormalizedRingRadius(
+  elapsedMs: number,
+  species: SpeciesConfig,
+  isStartled: boolean = false,
+  difficultyClass?: CatchDifficultyClass,
+  startleStage: StartleStage = 0,
+): number {
+  const effectiveDuration = ringPassMs(species, isStartled, difficultyClass, startleStage);
   const clampedElapsed = Math.max(0, elapsedMs);
   const totalCycles = clampedElapsed / effectiveDuration;
   const cycleIndex = Math.floor(totalCycles);
@@ -848,10 +887,28 @@ export function resolveServerCatch(
     };
   }
 
-  // Deterministic RNG seeded from encounterSeed + quantized tap timestamp
+  return finishCatch(req,currentEncyclopedia,catchDateIso, timing.quality, timing.timingError,normalizedRadius,targetRadius);
+}
+
+type Spawn = Pick<ServerCatchRequest,'speciesId'|'habitatId'|'encounterSeed'|'royalOddsOverride'>;
+export function wildTraits(req:Spawn) {
   const rng = new SeededRNG(req.encounterSeed);
-  const { eyeColour, element } = rollEyeAndElement(req.habitatId, rng);
-  const variant = rollRoyalVariant(rng, req.royalOddsOverride);
+  const eyes = rollEyeAndElement(req.habitatId, rng);
+  const variant = rollRoyalVariant(rng,req.royalOddsOverride);
+  return {...eyes,variant,rng};
+}
+
+export function resolveHeartbeat(req:Spawn,book:Record<SpeciesId,EncyclopediaEntry>,
+  plan:Pattern,taps:number[]):CatchResolution {
+  const result=gradeSync(plan,taps);
+  return finishCatch(req,book,new Date().toISOString(),result.quality,result.timingError,0,0);
+}
+
+function finishCatch(req:Spawn,currentEncyclopedia:Record<SpeciesId,EncyclopediaEntry>,catchDateIso:string,
+  quality:CatchQuality,timingError:number,normalizedRadius:number,targetRadius:number):CatchResolution {
+  if(quality==='Fail')return {quality,timingError,normalizedRingRadius:normalizedRadius,targetRadius,
+    pet:null,isFirstSpeciesUnlock:false,isNewElementUnlock:false,isNewRoyalUnlock:false,isNewCharacterUnlock:false};
+  const {rng,eyeColour,element,variant}=wildTraits(req);
   const idSuffix = rng.nextInt(100000, 999999);
   const character = rollCharacter(rng);
   const gender: PetGender = rng.nextFloat() < 0.5 ? 'male' : 'female';
@@ -865,7 +922,7 @@ export function resolveServerCatch(
     character,
     gender,
     catchDate: catchDateIso,
-    catchQuality: timing.quality,
+    catchQuality: quality,
     seedUsed: req.encounterSeed,
     creatureXp: 0,
     evolutionStage: 0,
@@ -881,10 +938,10 @@ export function resolveServerCatch(
     !existingEntry.charactersFound.includes(character);
 
   return {
-    quality: timing.quality,
+    quality: quality,
     normalizedRingRadius: normalizedRadius,
     targetRadius,
-    timingError: timing.timingError,
+    timingError: timingError,
     pet,
     isFirstSpeciesUnlock,
     isNewElementUnlock,
@@ -1088,6 +1145,11 @@ export function consumeTrainingAllowance(
 // with a ceiling.
 export const POST_FINAL_STAT_POINT_COST = 200;
 export const POST_FINAL_STAT_CAP_PER_STAT = 10;
+// Prototype budget across the seven drills. Older builds may already exceed it.
+export const TRAINING_BUDGET = 24;
+export function totalTrained(stats:OwnedPet['trainedStats']){
+  return TRAINING_STATS.reduce((sum,id)=>sum+(stats?.[id]??0),0);
+}
 export const POST_FINAL_STAT_BY_GAME: Record<'strike' | 'gauntlet', StatId> = {
   strike: 'Attack',
   gauntlet: 'Speed',
@@ -1119,11 +1181,13 @@ export function consumePostFinalStatPoints(
   const tierPoints = POST_FINAL_POINTS_BY_TIER[tier] ?? 0;
   const headroom = Math.max(0, POST_FINAL_STAT_CAP_PER_STAT - Math.max(0, trainedSoFar));
   const affordable = Math.floor(Math.max(0, remaining) / POST_FINAL_STAT_POINT_COST);
-  const granted = Math.min(tierPoints, headroom, affordable);
+  const spent=totalTrained(save.ownedPets.find(p=>p.id===petId)?.trainedStats);
+  const available=Math.max(0,TRAINING_BUDGET-spent);
+  const granted = Math.min(tierPoints, headroom, affordable,available);
   const remainingAfter = remaining - granted * POST_FINAL_STAT_POINT_COST;
   nextAllowance[petId] = {
     remaining: remainingAfter,
     lastGrantDayKey: nextAllowance[petId].lastGrantDayKey,
   };
-  return { nextAllowance, granted, remainingAfter, capped: headroom === 0 };
+  return { nextAllowance, granted, remainingAfter, capped: headroom === 0 || available === 0 };
 }

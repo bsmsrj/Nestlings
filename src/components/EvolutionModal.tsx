@@ -1,3 +1,4 @@
+import {formName} from '../core/forms';
 import React, { useState, useEffect, useCallback } from 'react';
 import { OwnedPet, ELEMENTS_BY_ID, getCreatureLevelAndProgress, getNextEvolutionTargetStage } from '../core/rules';
 import { Pet3DPreview } from './Pet3DPreview';
@@ -143,20 +144,20 @@ export const EvolutionModal: React.FC<EvolutionModalProps> = ({
                 ✨ Ready to Evolve!
               </span>
               <h2 className="text-xl sm:text-2xl font-black text-amber-100 font-['Fredoka']">
-                Evolution Available
+                Meet {formName(pet,targetStage)}
               </h2>
               <p className="text-xs text-slate-300 mt-1">
                 {pet.variant === 'Royal' ? '★ Royal ' : ''}
-                {pet.species.toUpperCase()} has reached a major milestone!
+                {formName(pet)} is ready to grow.
               </p>
             </div>
 
-            {/* 3D Pet Showcase (Keeps base-form appearance: approved evolved art does not exist yet) */}
+            {/* Animated target form */}
             <div className="relative my-3 p-3 rounded-2xl bg-black/40 border border-white/10 flex flex-col items-center">
               <div className="w-36 h-36 relative flex items-center justify-center">
-                {/* Note: Keeps base-form appearance: approved evolved art does not exist yet */}
+
                 <Pet3DPreview
-                  species={pet.species}
+                  species={pet.species} stage={targetStage} gender={pet.gender}
                   eyeColour={pet.eyeColour}
                   eyeColour2={pet.eyeColour2}
                   variant={pet.variant}
@@ -177,7 +178,7 @@ export const EvolutionModal: React.FC<EvolutionModalProps> = ({
                   {pet.element}
                 </span>
                 <span className="text-xs text-slate-300 font-mono">
-                  Stage {currentStage} → <strong className="text-emerald-300 font-bold">Stage {targetStage}</strong>
+                  Form {currentStage+1} → <strong className="text-emerald-300 font-bold">Form {targetStage+1}</strong>
                 </span>
               </div>
             </div>
@@ -185,13 +186,13 @@ export const EvolutionModal: React.FC<EvolutionModalProps> = ({
             {/* Evolution Description & Unlock Highlights */}
             <div className="p-3.5 rounded-2xl bg-[#1A162B] border border-amber-400/30 text-left space-y-1.5 my-1">
               <div className="text-xs font-bold text-amber-200">
-                {targetStageInfo.title}
+                {formName(pet)} → {formName(pet,targetStage)}
               </div>
               <div className="text-[11px] text-slate-300 leading-relaxed">
                 {targetStageInfo.perk}
               </div>
               <div className="text-[10px] text-slate-400 italic pt-1 border-t border-white/10">
-                (Appearance remains in base form pending approved evolved art models)
+                You can wait and evolve later without losing any stat growth.
               </div>
             </div>
 
@@ -207,7 +208,7 @@ export const EvolutionModal: React.FC<EvolutionModalProps> = ({
                 onClick={handleDismiss}
                 className="w-full min-h-[40px] py-2 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-slate-200 font-semibold text-xs transition-colors cursor-pointer"
               >
-                Decide Later (Evolve anytime from Party Menu)
+                Maybe later
               </button>
             </div>
           </>
@@ -221,10 +222,10 @@ export const EvolutionModal: React.FC<EvolutionModalProps> = ({
               </h2>
               <p className="text-sm font-bold text-white mt-1">
                 {pet.variant === 'Royal' ? '★ Royal ' : ''}
-                {pet.species.toUpperCase()} evolved to Stage {evolvedStage}!
+                {formName(pet)} evolved into {formName(pet,evolvedStage??targetStage)}!
               </p>
               <p className="text-xs text-slate-300 mt-2 max-w-xs mx-auto">
-                A wonderful milestone in your journey together!
+                Look for your companion in the journal.
               </p>
             </div>
 

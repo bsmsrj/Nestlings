@@ -1,3 +1,4 @@
+import {sculpture,dice} from './art/palette';
 import * as THREE from 'three';
 import { ElementId } from '../core/rules';
 import { createToonMaterial, createOutlineMesh } from './petModels';
@@ -90,15 +91,15 @@ export const FORAGE_SPOTS: ForageBushSpot[] = [
     label: 'Pondside Shrub',
     x: 8.5,
     z: -4.5,
-    elevationY: 0.1,
+    elevationY: 0.17,
     possibleItems: ['tide_plum', 'moss_nut'],
   },
   {
     id: 'spot_park_grove',
     label: 'Park Grove Bush',
-    x: 16.5,
+    x: 18.86,
     z: -9.5,
-    elevationY: 0.1,
+    elevationY: 0.17,
     possibleItems: ['moss_nut', 'dust_acorn', 'ember_berry'],
   },
   {
@@ -106,7 +107,7 @@ export const FORAGE_SPOTS: ForageBushSpot[] = [
     label: 'Sunlit Lawn Shrub',
     x: 14.0,
     z: 2.0,
-    elevationY: 0.1,
+    elevationY: 0.17,
     possibleItems: ['dust_acorn', 'ember_berry', 'spark_currant'],
   },
   {
@@ -156,7 +157,7 @@ export function create3DBush(spot: ForageBushSpot): Bush3DInstance {
     foliageTex.wrapT = THREE.RepeatWrapping;
     foliageTex.repeat.set(2, 2);
   }
-  const leafMat = createToonMaterial('#6ea650', foliageTex ? { map: foliageTex } : undefined);
+  const leafMat = createToonMaterial('#b6ec81', foliageTex ? { map: foliageTex } : undefined);
   const stemMat = createToonMaterial('#6e4c34');
 
   // Base stem
@@ -184,23 +185,39 @@ export function create3DBush(spot: ForageBushSpot): Bush3DInstance {
     foliageMeshes.push(mesh);
   });
 
+  const {place,finish}=sculpture(group), rng=dice(31427);
+  if(spot.id==='spot_plaza_planter'){
+    place(new THREE.CylinderGeometry(.43,.32,.39,12),0xaa5536,0,.2,0);
+    place(new THREE.CylinderGeometry(.46,.46,.08,12),0xf1a670,0,.345,0);
+    place(new THREE.CylinderGeometry(.39,.39,.025,12),0x41261e,0,.392,0);
+  }
+  for(let i=0;i<120;i++){
+    const y=rng()*1.61-.61, a=i*2.4, r=.46*Math.sqrt(1-y*y);
+    place(new THREE.OctahedronGeometry(.126).scale(.65,.21,1.37).rotateZ(a).rotateX(-y*.62).rotateY(a),
+      [0x669532,0x408349,0x89b31e,0x337548][i%4],r*Math.sin(a),.577+y*.409,r*Math.cos(a));
+  }
+  finish();
   // Little colored berry dots peeking out
-  const berryGeo = new THREE.SphereGeometry(0.065, 8, 8);
+  const berryGeo = new THREE.SphereGeometry(0.089, 8, 8);
   const berryMat = createToonMaterial('#f59e0b', {
     emissive: '#ea580c',
-    emissiveIntensity: 0.75,
+    emissiveIntensity: 0.36,
   });
 
   const berryOffsets = [
-    { x: 0.28, y: 0.62, z: 0.22 },
-    { x: -0.26, y: 0.54, z: -0.24 },
-    { x: -0.12, y: 0.72, z: 0.28 },
-    { x: 0.18, y: 0.50, z: -0.32 },
+    { x: .39, y: .59, z: .326 },
+    { x: -.32, y: .68, z: .421 },
+    { x: -.09, y: .803, z: .44 },
+    { x: .18, y: .51, z: -.519 },
+    { x: -.34, y: .81, z: -.28 },
+    { x: .19, y: .952, z: .17 },
   ];
 
   berryOffsets.forEach((pos) => {
     const bMesh = new THREE.Mesh(berryGeo, berryMat);
-    bMesh.position.set(pos.x, pos.y, pos.z);
+    bMesh.position.set(pos.x*1.116, pos.y+.04, pos.z*1.116);
+    const calyx=new THREE.Mesh(new THREE.OctahedronGeometry(.047).scale(1,.4,1),leafMat);
+    calyx.position.y=.085;bMesh.add(calyx);
     group.add(bMesh);
     berrySprites.push(bMesh);
   });

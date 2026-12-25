@@ -1,3 +1,12 @@
+import {fieldTrip} from './core/fieldTrip';
+import {portraitLens} from './game/art/portraitLens';
+import {DressingRoom,type PortraitPose} from './components/DressingRoom';
+import {readFamily,outfit} from './game/art/styling';
+import {twinPlayer,readTwin,type Twin} from './game/twins';
+import {Heartbeat} from './components/Heartbeat';
+import {heartbeatPlan,type Pattern} from './core/heartbeat';
+import {Title, Trail, FieldGuide, Glyph} from './components/Adventure';
+import {formName} from './core/forms';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -13,9 +22,7 @@ import {
   HABITATS_BY_ID,
   ELEMENTS_BY_ID,
   TUNING,
-  computeNormalizedRingRadius,
-  evaluateRingTiming,
-  resolveServerCatch,
+  wildTraits, resolveHeartbeat,
   CatchResolution,
   applyBondGains,
   BOND_BRUSH_GAIN,
@@ -29,7 +36,7 @@ import {
   CATCH_DIFFICULTY_TIERS,
   STARTLE_STAGE_CONFIG,
   getNextStartleStage,
-  generateEncounterCatchPlan,
+
   rollRandomRespawnDelaySeconds,
 } from './core/rules';
 import {
@@ -39,7 +46,7 @@ import {
 } from './core/saveStore';
 import {
   createPetModel,
-  createPlayerModel,
+
   createToonGradientMap,
   AnimatedPetRig,
   SPECIES_WORLD_SCALE,
@@ -58,17 +65,14 @@ import {
   CompanionInstance,
   getBondLevel,
 } from './game/companion';
-import { rollRoyalVariant } from './core/rules';
+
 import { SeededRNG } from './core/rng';
 import { buildCityBlockWorld, SpawnPoint, NestSpotInfo, GymSpotInfo } from './game/worldBuilder';
 import { soundEngine } from './audio/soundEngine';
-import { EncyclopediaModal } from './components/EncyclopediaModal';
-import { OwnerHandoffModal } from './components/OwnerHandoffModal';
 import { CatchRevealModal } from './components/CatchRevealModal';
-import { BreedingModal } from './components/BreedingModal';
-import { TrainingModal } from './components/TrainingModal';
 import { EvolutionModal } from './components/EvolutionModal';
 import {
+  getEggStage,
   calculatePlayerLevel,
   calculatePlayerLevelFromXp,
   isEggDueToHatch,
@@ -81,6 +85,12 @@ import { GameMenuModal } from './components/GameMenuModal';
 import { TopStatusBar } from './components/TopStatusBar';
 import { QuickBerryHotbar } from './components/QuickBerryHotbar';
 
+const TrainingModal = React.lazy(() => import('./components/TrainingModal').then(m => ({ default: m.TrainingModal })));
+const OwnerHandoffModal = import.meta.env.DEV
+  ? React.lazy(() => import('./components/OwnerHandoffModal').then(m => ({ default: m.OwnerHandoffModal })))
+  : () => null;
+const EncyclopediaModal = React.lazy(() => import('./components/EncyclopediaModal').then(m => ({ default: m.EncyclopediaModal })));
+const BreedingModal = React.lazy(() => import('./components/BreedingModal').then(m => ({ default: m.BreedingModal })));
 type GameShellState = 'title' | 'playing' | 'aiming' | 'ring_minigame' | 'catch_reveal' | 'encyclopedia' | 'breeding' | 'paused';
 
 interface WildPetInstance {
@@ -107,6 +117,7 @@ interface WildPetInstance {
   respawnTimer: number;
   active: boolean;
   encounterSeed: number;
+  royalOddsOverride?: number;
 }
 
 interface NearbyWildPetInfo {
@@ -138,6 +149,12 @@ const _camOcclusionOrigin = new THREE.Vector3();
 const _camOcclusionDir = new THREE.Vector3();
 
 export default function App() {
+  const [twin,setTwin]=useState<Twin>(readTwin);
+  const avatar=useRef<ReturnType<typeof twinPlayer>|null>(null);
+  useEffect(()=>{
+    avatar.current?.select(twin);
+    try{localStorage.setItem('nestlings-twin',twin)}catch{}
+  },[twin]);
   const canvasMountRef = useRef<HTMLDivElement>(null);
 
   // Persistent Save State
@@ -154,6 +171,25 @@ export default function App() {
   const saveDataRef = useRef<SaveDataV2>(saveData);
   saveDataRef.current = saveData;
 
+  const stamps=React.useMemo(()=>fieldTrip(saveData),[saveData]);
+  const accessories=[true,true,stamps[1].earned,stamps[2].earned];
+  const [family,changeFamily]=useState(readFamily);
+  const [dressing,setDressing]=useState(false);
+  const pose=useRef<PortraitPose>({angle:0,zoom:false,action:'Idle'});
+  const fitting=useRef(false);
+  fitting.current=dressing;
+  const openDresser=()=>{pose.current={angle:.025,zoom:false,action:'Idle'};setDressing(true)};
+  useEffect(()=>{
+    avatar.current?.style(outfit(family,twin));
+    try{localStorage.setItem('nestlings-family',JSON.stringify(family))}catch{}
+  },[family,twin]);
+  const charm=accessories[family[twin].charm]?family[twin].charm:0;
+  useEffect(()=>{avatar.current?.wear(charm)},[charm]);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const overlay = useRef(false);
+  overlay.current = guideOpen || mapOpen || dressing;
+  const closeOverlay = () => {setDressing(false);setGuideOpen(false);setMapOpen(false);if(document.activeElement instanceof HTMLElement) document.activeElement.blur()};
   // Game Shell State
   const [shellState, setShellState] = useState<GameShellState>('title');
   const shellStateRef = useRef<GameShellState>(shellState);
@@ -163,7 +199,7 @@ export default function App() {
   const [currentHabitat, setCurrentHabitat] = useState<HabitatId>('city');
   const [nearbyPet, setNearbyPet] = useState<NearbyWildPetInfo | null>(null);
   const [nearbyNest, setNearbyNest] = useState<NestSpotInfo | null>(null);
-  
+
   // HUD UI Rearrangement State
   const [isBagOpen, setIsBagOpen] = useState<boolean>(false);
   const isBagOpenRef = useRef<boolean>(false);
@@ -214,7 +250,7 @@ export default function App() {
   const nearbyNestRef = useRef<NestSpotInfo | null>(null);
   nearbyNestRef.current = nearbyNest;
   const [isSneakingUI, setIsSneakingUI] = useState<boolean>(false);
-  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [isMuted, setIsMuted] = useState(() => soundEngine.getMuted());
   const [dockCollapsed, setDockCollapsed] = useState<boolean>(false);
   const [cameraSubjectMode, setCameraSubjectMode] = useState<'player' | 'pet'>('player');
   const [royalTestBoost, setRoyalTestBoost] = useState<boolean>(false);
@@ -241,7 +277,7 @@ export default function App() {
 
   const [timeOfDay, setTimeOfDay] = useState<'day' | 'sunset' | 'night' | 'dawn'>(() => {
     const saved = (saveData as any).timeOfDay;
-    return saved === 'night' || saved === 'dawn' ? saved : 'day'; // legacy sunset saves migrate to the new daylight default
+    return saved ?? 'sunset';
   });
   const timeOfDayRef = useRef<'day' | 'sunset' | 'night' | 'dawn'>(timeOfDay);
   timeOfDayRef.current = timeOfDay;
@@ -254,6 +290,7 @@ export default function App() {
   const nearbyGymRef = useRef<GymSpotInfo | null>(null);
   nearbyGymRef.current = nearbyGym;
 
+  const [trainingPartner,setTrainingPartner]=useState<string>();
   const [isTrainingOpen, setIsTrainingOpen] = useState<boolean>(false);
   const isTrainingOpenRef = useRef<boolean>(false);
   isTrainingOpenRef.current = isTrainingOpen;
@@ -306,36 +343,29 @@ export default function App() {
     prevReadyEggCountRef.current = readyCount;
   }, [saveData.nestSlots, instantHatchTest]);
 
-  // Active Encounter & Resonance Ring State
-  const [activeEncounter, setActiveEncounter] = useState<{
-    spawnId: string;
-    speciesId: SpeciesId;
-    habitatId: HabitatId;
-    encounterSeed: number;
-    isSneaking: boolean;
-    isStartled: boolean;
-    startleStage: StartleStage;
-    difficultyClass: CatchDifficultyClass;
-    requiredHits: number;
-    currentHitIndex: number;
-    targetRadii: number[];
-    currentTargetRadius: number;
-    ringStartTimestampMs: number;
-  } | null>(null);
+  const syncPulse=useRef(0);
+  const [activeEncounter,setActiveEncounter]=useState<{
+    spawnId:string;speciesId:SpeciesId;habitatId:HabitatId;encounterSeed:number;
+    royalOddsOverride?:number;plan:Pattern;royal:boolean;name:string;
+  }|null>(null);
   const activeEncounterRef = useRef(activeEncounter);
   activeEncounterRef.current = activeEncounter;
 
-  const [ringRadiusUI, setRingRadiusUI] = useState<number>(1.0);
   const [aimDragProgress, setAimDragProgress] = useState<number>(0);
   const [lastCatchResolution, setLastCatchResolution] = useState<CatchResolution | null>(null);
-  const [toastBanner, setToastBanner] = useState<{ text: string; tone: 'gold' | 'green' | 'rose' } | null>(null);
+  const [toastBanner, setToastBanner] = useState<{
+    text: string;
+    tone: 'gold' | 'green' | 'rose';
+    trace?: { radius: number; target: number };
+  } | null>(null);
 
   // Mutable refs for 3D simulation communication
   const simControlsRef = useRef<{
     teleportPlayerTo: (x: number, z: number, targetYaw?: number) => void;
-    startHoldingThrow: () => void;
-    releaseHeldThrow: () => void;
-    cancelHeldThrow: () => void;
+    startSync: () => void;
+    cast: ()=>void;
+    finishSync: (taps:number[]) => void;
+    cancelSync: () => void;
     setSneakToggle: (sneak: boolean) => void;
     setVirtualStick: (dx: number, dz: number) => void;
     respawnAllPets: () => void;
@@ -367,6 +397,25 @@ export default function App() {
     const timer = window.setTimeout(() => setToastBanner(null), 3200);
     return () => window.clearTimeout(timer);
   }, [toastBanner]);
+
+  const previousStamps=useRef(stamps);
+  useEffect(()=>{
+    if(shellState!=='playing'||activeEncounter||isTrainingOpen)return;
+    const fresh=stamps.find((stamp,i)=>stamp.earned&&!previousStamps.current[i].earned);
+    previousStamps.current=stamps;
+    if(fresh){
+      const charmName=fresh===stamps[1]?' · Blossom charm earned':fresh===stamps[2]?' · Wing charm earned':'';
+      showToast('✦ '+fresh.label+charmName+' · '+stamps.filter(s=>s.earned).length+'/6 stamps','gold');
+    }
+  },[shellState,activeEncounter,isTrainingOpen,showToast,stamps]);
+  const outdoorLevel = shellState !== 'playing' || isTrainingOpen ? 0 :
+    activeEncounter ? .12 : isGameMenuOpen || isPartyOpen || isBagOpen || isEvolutionModalOpen || mapOpen || guideOpen ? .4 : 1;
+  useEffect(() => {
+    const updateMix = () => soundEngine.setAmbience(currentHabitat, timeOfDay === 'night', outdoorLevel);
+    updateMix();
+    document.addEventListener('visibilitychange', updateMix);
+    return () => document.removeEventListener('visibilitychange', updateMix);
+  }, [currentHabitat, timeOfDay, outdoorLevel]);
 
   // Track user gesture for AudioContext unlocking
   const handleUserGesture = useCallback(() => {
@@ -429,27 +478,29 @@ export default function App() {
 
     const sunnyDaySkyTex = createSunnyDaySkyTexture();
     const skyLoader = new THREE.TextureLoader();
-    const skyDuskTex = skyLoader.load('/sky_dusk.png');
+    const skyDuskTex = skyLoader.load('/assets/hills.webp');
     skyDuskTex.colorSpace = THREE.SRGBColorSpace;
-    skyDuskTex.wrapS = THREE.RepeatWrapping;
+    skyDuskTex.wrapS = THREE.MirroredRepeatWrapping;
+    skyDuskTex.repeat.set(3,4.3);
+    skyDuskTex.offset.set(-.31,-1.86);
     skyDuskTex.wrapT = THREE.ClampToEdgeWrapping;
 
     // Sky Dome: large BackSide sphere using sunnyDaySkyTex
     const skyDomeGeo = new THREE.SphereGeometry(125, 36, 24);
     const skyDomeMat = new THREE.MeshBasicMaterial({
       map: sunnyDaySkyTex,
+      fog: false, toneMapped:false,
       side: THREE.BackSide,
       depthWrite: false,
     });
     const skyDome = new THREE.Mesh(skyDomeGeo, skyDomeMat);
-    skyDome.position.set(0, -10, 0);
     scene.add(skyDome);
     scene.background = null;
     scene.fog = new THREE.FogExp2(0xd0e8f8, 0.0048); // Soft warm light-blue atmospheric haze
 
     // Low Third-Person Anime Camera: immersive third-person adventure framing (FOV 52)
     // positioned just behind and slightly above the player's head, looking forward down the path
-    const camera = new THREE.PerspectiveCamera(52, width / height, 0.1, 160);
+    const camera = new THREE.PerspectiveCamera(width < height ? 72 : 52, width / height, 0.1, 160);
     camera.position.set(0, 2.2, 16);
 
     const isSoftwareGl = (() => {
@@ -465,20 +516,20 @@ export default function App() {
         return true;
       }
     })();
-    const isHeadless = isSoftwareGl || navigator.webdriver || /HeadlessChrome/i.test(navigator.userAgent);
+    const reducedEffects = isSoftwareGl || window.matchMedia('(pointer: coarse)').matches;
     const renderer = new THREE.WebGLRenderer({ antialias: !isSoftwareGl, powerPreference: 'high-performance' });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(isHeadless ? 1 : Math.min(window.devicePixelRatio, 1.75));
+    renderer.setPixelRatio(reducedEffects ? 1 : Math.min(window.devicePixelRatio, 1.75));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
-    renderer.shadowMap.enabled = !isHeadless;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = !reducedEffects;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
 
     // Genshin-style Post-Processing: Soft Dreamy Bloom + ACES Output Pass (GPU only, skipped on software WebGL)
     let composer: EffectComposer | null = null;
     let bloomPass: UnrealBloomPass | null = null;
-    if (!isHeadless) {
+    if (!reducedEffects) {
       try {
         const rt = new THREE.WebGLRenderTarget(width, height, {
           samples: 2,
@@ -488,19 +539,26 @@ export default function App() {
         composer.addPass(new RenderPass(scene, camera));
         bloomPass = new UnrealBloomPass(
           new THREE.Vector2(width, height),
-          0.32, // Soft anime bloom strength
+          0.16, // Keep the clock face legible in direct sunlight
           0.55, // Smooth dreamy halo radius
-          0.84  // Only bright highlights, windows, lanterns, and sparkles bloom
+          1.04  // Only bright highlights, windows, lanterns, and sparkles bloom
         );
         composer.addPass(bloomPass);
         composer.addPass(new OutputPass());
+        // The supplied render target starts at CSS resolution. Apply the Retina
+        // pixel ratio on the first frame too, before any resize event.
+        composer.setSize(width,height);
       } catch {
         composer = null;
       }
     }
 
+    const lens=!reducedEffects?portraitLens(renderer):null;
+    let focusDistance=0;
     const renderScene = () => {
-      if (composer && !isHeadless) {
+      if(lens&&focusDistance>0){
+        lens.render(scene,camera,focusDistance);
+      }else if (composer && !reducedEffects) {
         composer.render();
       } else {
         renderer.render(scene, camera);
@@ -526,6 +584,7 @@ export default function App() {
 
     // Studio Environment Map for glossy eyes & reflections
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    scene.environmentIntensity=.32;
     scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
     pmremGenerator.dispose();
 
@@ -536,7 +595,7 @@ export default function App() {
 
     const sunKeyLight = new THREE.DirectionalLight(0xffe6b8, 3.25);
     sunKeyLight.position.set(-22, 18, 20);
-    sunKeyLight.castShadow = !isHeadless;
+    sunKeyLight.castShadow = !reducedEffects;
     sunKeyLight.shadow.mapSize.width = 2048;
     sunKeyLight.shadow.mapSize.height = 2048;
     const d = 26;
@@ -568,9 +627,11 @@ export default function App() {
 
     // Dynamic Time-of-Day High-Contrast Fantasy RPG Lighting Controller
     const updateSkyAndLighting = (tod: 'day' | 'sunset' | 'night' | 'dawn') => {
+      scene.environmentIntensity=tod==='night'?.055:.32;
       if (tod === 'night') {
+        sunKeyLight.position.set(-18,26,17);
         skyDomeMat.map = skyDuskTex;
-        skyDomeMat.color.setHex(0x1e2b4a);
+        skyDomeMat.color.setHex(0x5b71ac);
         skyDomeMat.needsUpdate = true;
         hemiLight.color.setHex(0x283858);
         hemiLight.groundColor.setHex(0x111827);
@@ -581,9 +642,10 @@ export default function App() {
         rimLight.intensity = 0.92;
         streetLampLight1.intensity = 2.8;
         streetLampLight2.intensity = 2.8;
-        (scene.fog as THREE.FogExp2).color.setHex(0x0f172a);
-        (scene.fog as THREE.FogExp2).density = 0.010;
+        (scene.fog as THREE.FogExp2).color.setHex(0x35457b);
+        (scene.fog as THREE.FogExp2).density = 0.021;
       } else if (tod === 'dawn') {
+        sunKeyLight.position.set(22,15,12);
         skyDomeMat.map = skyDuskTex;
         skyDomeMat.color.setHex(0xffddcc);
         skyDomeMat.needsUpdate = true;
@@ -603,34 +665,34 @@ export default function App() {
         skyDomeMat.color.setHex(0xffffff);
         skyDomeMat.needsUpdate = true;
         hemiLight.color.setHex(0xffebd2);
-        hemiLight.groundColor.setHex(0x434c6e);
+        hemiLight.groundColor.setHex(0x8991b9);
         hemiLight.intensity = 0.92;
-        sunKeyLight.color.setHex(0xffdca8);
+        sunKeyLight.color.setHex(0xffe3b9);
         sunKeyLight.position.set(-22, 16, 20);
         sunKeyLight.intensity = 3.10;
         rimLight.color.setHex(0xa5c4f7);
         rimLight.intensity = 1.12;
         streetLampLight1.intensity = 0;
         streetLampLight2.intensity = 0;
-        (scene.fog as THREE.FogExp2).color.setHex(0xe29b7e);
-        (scene.fog as THREE.FogExp2).density = 0.0060;
+        (scene.fog as THREE.FogExp2).color.setHex(0xffdeb8);
+        (scene.fog as THREE.FogExp2).density = 0.0123;
       } else {
         // High-Contrast Fantasy RPG Daylight (Default - Radiant Golden Sun + Rich Sculpted Shadows)
         skyDomeMat.map = sunnyDaySkyTex;
         skyDomeMat.color.setHex(0xffffff);
         skyDomeMat.needsUpdate = true;
         hemiLight.color.setHex(0xb8e2ff); // Crisp azure sky bounce
-        hemiLight.groundColor.setHex(0x3a5234); // Deep forest-slate shadow bounce for high 3D contrast
-        hemiLight.intensity = 1.05;
+        hemiLight.groundColor.setHex(0x897570); // Deep forest-slate shadow bounce for high 3D contrast
+        hemiLight.intensity = 1.45;
         sunKeyLight.color.setHex(0xfff4d6); // Radiant warm golden-white key sunlight
         sunKeyLight.position.set(-20, 24, 18); // Sculpting afternoon sun angle
-        sunKeyLight.intensity = 3.35;
+        sunKeyLight.intensity = 2.6;
         rimLight.color.setHex(0xbae6fd); // Crisp sky-blue rim highlight on 3D contours
         rimLight.intensity = 1.15;
         streetLampLight1.intensity = 0;
         streetLampLight2.intensity = 0;
-        (scene.fog as THREE.FogExp2).color.setHex(0xcce6f8);
-        (scene.fog as THREE.FogExp2).density = 0.0046;
+        (scene.fog as THREE.FogExp2).color.setHex(0xadd8e9);
+        (scene.fog as THREE.FogExp2).density = 0.016;
       }
     };
     updateSkyAndLightingRef.current = updateSkyAndLighting;
@@ -687,7 +749,10 @@ export default function App() {
     scene.add(moteInstanced);
 
     // Build Player Explorer Avatar
-    const playerRig = createPlayerModel();
+    const playerRig = twinPlayer();
+    avatar.current=playerRig;
+    playerRig.select(readTwin());
+    playerRig.wear(charm);
     const initialSavedPos = saveDataRef.current.playerPosition || { x: 0, y: 0.1, z: 12 };
     playerRig.group.position.set(
       initialSavedPos.x,
@@ -701,9 +766,9 @@ export default function App() {
     const thrownRingMesh = new THREE.Mesh(
       new THREE.TorusGeometry(0.42, 0.055, 14, 36),
       new THREE.MeshToonMaterial({
-        color: 0x4ade80,
+        color: 0xffeaac,
         gradientMap: createToonGradientMap(),
-        emissive: 0x22c55e,
+        emissive: 0xfa9131,
         emissiveIntensity: 0.95,
       })
     );
@@ -711,33 +776,6 @@ export default function App() {
     thrownRingGroup.add(thrownRingMesh);
     thrownRingGroup.visible = false;
     scene.add(thrownRingGroup);
-
-    // 3D World-Space Expanding & Shrinking Resonance Ring around target pet while holding Throw
-    const worldResonanceRingMat = new THREE.MeshBasicMaterial({
-      color: 0xf59e0b,
-      transparent: true,
-      opacity: 0.95,
-    });
-    const worldResonanceRing = new THREE.Mesh(
-      new THREE.TorusGeometry(1.0, 0.045, 14, 52),
-      worldResonanceRingMat
-    );
-    worldResonanceRing.rotation.x = Math.PI / 2;
-    worldResonanceRing.visible = false;
-    scene.add(worldResonanceRing);
-
-    const worldSweetSpotRingMat = new THREE.MeshBasicMaterial({
-      color: 0x22c55e,
-      transparent: true,
-      opacity: 0.82,
-    });
-    const worldSweetSpotRing = new THREE.Mesh(
-      new THREE.TorusGeometry(1.0, 0.03, 12, 44),
-      worldSweetSpotRingMat
-    );
-    worldSweetSpotRing.rotation.x = Math.PI / 2;
-    worldSweetSpotRing.visible = false;
-    scene.add(worldSweetSpotRing);
 
     // Pooled Catch Burst Particles
     const burstParticles: BurstParticle[] = [];
@@ -809,7 +847,7 @@ export default function App() {
       if (!pet) return;
 
       const bondData = (saveDataRef.current.companionBonds || {})[pet.id] || { bondXp: 15, bondLevel: 1 };
-      const startPos = playerRig.group.position.clone().add(new THREE.Vector3(-1.2, 0, 1.2));
+      const startPos = playerRig.group.position.clone().add(new THREE.Vector3(1.25, 0, .22));
       startPos.y = world.getGroundHeightAt(startPos.x, startPos.z);
       companionInstance = createCompanionFollower(pet, startPos, scene, bondData.bondXp);
       companionInstanceRef.current = companionInstance;
@@ -829,11 +867,13 @@ export default function App() {
       const isNight = timeOfDayRef.current === 'night';
       const initialMood: 'calm' | 'sleeping' | 'wary' = (isNight && idx === 0) ? 'sleeping' : 'calm';
 
-      // Wild pets in the world are standard Normal encounters; Royal is rolled at catch time or during breeding
-      const rig = createPetModel(sp.species, 'dark_brown', 'Normal');
+      const encounterSeed=crypto.getRandomValues(new Uint32Array(1))[0];
+      const royalOddsOverride=royalTestBoostRef.current ? .25 : undefined;
+      const traits=wildTraits({speciesId:sp.species,habitatId:sp.habitat,encounterSeed,royalOddsOverride});
+      const rig=createPetModel(sp.species,traits.eyeColour,traits.variant);
       rig.group.scale.setScalar(SPECIES_WORLD_SCALE[sp.species] ?? 1);
       rig.group.position.copy(sp.position);
-      rig.group.rotation.y = (idx * 1.7) % (Math.PI * 2);
+      rig.group.rotation.y = sp.id==='spawn_flicker_lamp' ? .12 : (idx * 1.7) % (Math.PI * 2);
       rig.setMoodState(initialMood);
       scene.add(rig.group);
 
@@ -855,6 +895,11 @@ export default function App() {
         'height:100%;width:0%;border-radius:9999px;background:#34d399;transition:background-color 120ms ease;';
 
       headBarTrackEl.appendChild(headBarFillEl);
+      const label = document.createElement('span');
+      label.className = 'wild-label';
+      label.textContent = SPECIES_BY_ID[sp.species].name;
+      label.classList.toggle('royal',traits.variant==='Royal');
+      headBarEl.appendChild(label);
       headBarEl.appendChild(headBadgeEl);
       headBarEl.appendChild(headBarTrackEl);
       headBarsOverlay.appendChild(headBarEl);
@@ -882,7 +927,7 @@ export default function App() {
         startleStage: 0,
         respawnTimer: 0,
         active: true,
-        encounterSeed: 100000 + idx * 7919 + (Date.now() % 10000),
+        encounterSeed, royalOddsOverride,
       };
     });
 
@@ -893,41 +938,55 @@ export default function App() {
     const heldKeys: Record<string, boolean> = {};
     let manualSneakToggle = false;
     let virtualStick = { dx: 0, dz: 0 };
-    let playerYaw = 0;
+    let playerYaw = Math.PI;
+    playerRig.group.rotation.y = playerYaw;
     let throwAnimProgress = 0;
-    let ringFlightProgress = 0;
+    let castStarted: number | null = null;
+    const releaseTime=.8;
+    const flightTime=.39;
+    const landing = new THREE.Vector3();
     let isRingFlying = false;
     let cameraShakeIntensity = 0;
     let hitstopTimer = 0;
-    let stepSoundTimer = 0;
+    let distanceToStep = 0;
 
     // Camera Orbit / Pan State Around Subject (Low third-person anime adventure framing)
-    let camOrbitYaw = 0;
-    let camOrbitPitch = 0.16; // Low angle looking forward down the path at eye level
-    let camOrbitDistance = 3.8; // Positioned just behind and slightly above player head
+    let camOrbitYaw = width<height ? .19 : 0;
+    let camOrbitPitch = 0.222; // Low angle looking forward down the path at eye level
+    let camOrbitDistance = 4.95; // Positioned just behind and slightly above player head
     let camSubject: 'player' | 'pet' = 'player';
     let isCamDragging = false;
     let camDragPointerId: number | null = null;
     let prevCamX = 0;
     let prevCamY = 0;
-    let hasLastMousePos = false;
-    let lastMouseX = 0;
-    let lastMouseY = 0;
 
-    // Begin holding the Throw button in-world (without switching to a separate minigame screen!)
-    const startHoldingThrowOnPet = (wp: WildPetInstance) => {
+    const sneakingNow = () =>
+      heldKeys['ShiftLeft'] ||
+      heldKeys['ShiftRight'] ||
+      manualSneakToggle ||
+      (Math.hypot(virtualStick.dx, virtualStick.dz) > 0.05 &&
+        Math.hypot(virtualStick.dx, virtualStick.dz) <= 0.52);
+    function refreshSpawn(wp:WildPetInstance){
+      wp.encounterSeed=crypto.getRandomValues(new Uint32Array(1))[0];
+      wp.royalOddsOverride=royalTestBoostRef.current ? .25 : undefined;
+      const traits=wildTraits({...wp,speciesId:wp.species,habitatId:wp.habitat});
+      wp.headBarEl.firstElementChild?.classList.toggle('royal',traits.variant==='Royal');
+      wp.rig.setEyeColour(traits.eyeColour);
+      wp.rig.setVariant(traits.variant);
+    }
+    const startSyncOnPet = (wp: WildPetInstance) => {
       if (!wp.active || wp.isFleeing || wp.isRelocating) return;
       if (activeEncounterRef.current) return; // Already in an active encounter or multi-hit chain
       const dist = wp.rig.group.position.distanceTo(playerRig.group.position);
       if (dist > TUNING.catchRangeMeters) {
-        showToast(`Sneak closer to ${SPECIES_BY_ID[wp.species]?.name ?? 'the pet'} (within ${TUNING.catchRangeMeters}m) to hold Throw!`, 'gold');
+        showToast(
+          `Sneak closer to ${SPECIES_BY_ID[wp.species]?.name ?? 'the pet'} (within ${TUNING.catchRangeMeters}m) to start Heartbeat Sync!`,
+          'gold',
+        );
         return;
       }
 
       soundEngine.notifyUserGesture();
-      const newSeed = ((Date.now() & 0xfffffff) ^ (wp.encounterSeed + 12345)) >>> 0;
-      wp.encounterSeed = newSeed;
-
       // Face the pet
       const dx = wp.rig.group.position.x - playerRig.group.position.x;
       const dz = wp.rig.group.position.z - playerRig.group.position.z;
@@ -938,135 +997,53 @@ export default function App() {
       const effectiveDifficulty: CatchDifficultyClass =
         catchDifficultyOverrideRef.current !== 'common'
           ? catchDifficultyOverrideRef.current
-          : spCfg?.difficultyClass ?? 'common';
-      const catchPlan = generateEncounterCatchPlan(newSeed, effectiveDifficulty);
-
-      const startNow = performance.now();
-      const newEnc = {
-        spawnId: wp.spawnId,
-        speciesId: wp.species,
-        habitatId: wp.habitat,
-        encounterSeed: newSeed,
-        isSneaking: true,
-        isStartled: wp.startleStage > 0,
-        startleStage: wp.startleStage,
-        difficultyClass: effectiveDifficulty,
-        requiredHits: catchPlan.requiredHits,
-        currentHitIndex: 0,
-        targetRadii: catchPlan.targetRadii,
-        currentTargetRadius: catchPlan.targetRadii[0],
-        ringStartTimestampMs: startNow,
-      };
+          : (spCfg?.difficultyClass ?? 'common');
+      const spawn={speciesId:wp.species,habitatId:wp.habitat,encounterSeed:wp.encounterSeed,royalOddsOverride:wp.royalOddsOverride};
+      const {variant,element}=wildTraits(spawn);
+      const royal=variant==='Royal';
+      const newEnc={...spawn,spawnId:wp.spawnId,royal,name:element+' '+spCfg.name,
+        plan:heartbeatPlan(wp.species,element,royal,effectiveDifficulty,wp.startleStage,sneakingNow())};
+      setToastBanner(null);
       activeEncounterRef.current = newEnc;
       setActiveEncounter(newEnc);
-      setRingRadiusUI(1.0);
     };
 
-    const cancelHeldThrow = () => {
+    const launch=new THREE.Vector3();
+    const cast=()=>{
+      const targetWild=wildPets.find(w=>w.spawnId===activeEncounterRef.current?.spawnId);
+      if(!targetWild||castStarted!==null)return;
+      // The final beat is already scored. Use one clock for the release and flight.
+      soundEngine.notifyUserGesture();
+      castStarted=performance.now();
+      landing.copy(targetWild.rig.group.position);
+      landing.y+=.4;
+    };
+    const cancelSync = () => {
+      castStarted=null;
+      isRingFlying=false;
+      throwAnimProgress=0;
       activeEncounterRef.current = null;
       setActiveEncounter(null);
-      worldResonanceRing.visible = false;
-      worldSweetSpotRing.visible = false;
+      soundEngine.stopRing();
       thrownRingGroup.visible = false;
     };
 
-    // Release the held Throw button -> evaluate current sweetspot hit or complete multi-hit catch
-    const releaseHeldThrow = () => {
-      const enc = activeEncounterRef.current;
-      if (!enc || shellStateRef.current !== 'playing') return;
-
-      const releaseTime = performance.now();
-      const heldMs = releaseTime - enc.ringStartTimestampMs;
-
+    const finishSync = (taps:number[]) => {
+      const enc=activeEncounterRef.current;
+      if(!enc||shellStateRef.current!=='playing')return;
       const targetWild = wildPets.find((w) => w.spawnId === enc.spawnId);
       if (!targetWild || !targetWild.active || targetWild.isFleeing || targetWild.isRelocating) {
-        cancelHeldThrow();
+        cancelSync();
         return;
       }
 
-      // If tapped for less than 70ms by accident on first hit, ensure it's at least evaluated cleanly
-      const effectiveTapTime = heldMs < 70 ? enc.ringStartTimestampMs + 70 : releaseTime;
       const spCfg = SPECIES_BY_ID[enc.speciesId];
-      const elapsedRingMs = Math.max(0, effectiveTapTime - enc.ringStartTimestampMs);
-      const normRadius = computeNormalizedRingRadius(
-        elapsedRingMs,
-        spCfg,
-        enc.isStartled,
-        enc.difficultyClass,
-        enc.startleStage
-      );
-      const latencyToleranceNormalized =
-        (TUNING.latencyToleranceMs / spCfg.ringDurationMs) * 0.35;
-      const stepTiming = evaluateRingTiming(
-        normRadius,
-        spCfg,
-        enc.isSneaking,
-        latencyToleranceNormalized,
-        {
-          targetRadius: enc.currentTargetRadius,
-          difficultyClass: enc.difficultyClass,
-          startleStage: enc.startleStage,
-        }
-      );
-
-      // Multi-hit chain check: if this hit succeeded and more hits remain in the chain, advance to next random sweetspot!
-      if (
-        (stepTiming.quality === 'Perfect' || stepTiming.quality === 'Good') &&
-        enc.currentHitIndex + 1 < enc.requiredHits
-      ) {
-        const nextHitIndex = enc.currentHitIndex + 1;
-        const nextTargetRadius = enc.targetRadii[nextHitIndex] ?? enc.currentTargetRadius;
-        const nowMs = performance.now();
-        const nextEnc = {
-          ...enc,
-          currentHitIndex: nextHitIndex,
-          currentTargetRadius: nextTargetRadius,
-          ringStartTimestampMs: nowMs,
-        };
-        activeEncounterRef.current = nextEnc;
-        setActiveEncounter(nextEnc);
-        setRingRadiusUI(1.0);
-
-        soundEngine.notifyUserGesture();
-        soundEngine.playCatchSuccess(stepTiming.quality, false);
-        triggerParticleBurst(targetWild.rig.group.position, false);
-        cameraShakeIntensity = 0.06;
-        showToast(
-          `✨ Sweetspot Hit ${nextHitIndex}/${enc.requiredHits} (${stepTiming.quality})! Release on Green for Hit ${nextHitIndex + 1}/${enc.requiredHits}!`,
-          'green'
-        );
-        return;
-      }
-
-      // Clear active hold state immediately so final resolution fires once
+      castStarted=null;isRingFlying=false;thrownRingGroup.visible=false;throwAnimProgress=0;
       activeEncounterRef.current = null;
       setActiveEncounter(null);
-      worldResonanceRing.visible = false;
-      worldSweetSpotRing.visible = false;
+      soundEngine.stopRing();
 
-      soundEngine.notifyUserGesture();
-      soundEngine.playThrowWhoosh();
-      throwAnimProgress = 0.01;
-      ringFlightProgress = 0.01;
-      isRingFlying = true;
-      thrownRingGroup.visible = true;
-
-      const resolution = resolveServerCatch(
-        {
-          encounterSeed: enc.encounterSeed,
-          speciesId: enc.speciesId,
-          habitatId: enc.habitatId,
-          ringStartTimestampMs: enc.ringStartTimestampMs,
-          tapTimestampMs: effectiveTapTime,
-          isSneaking: enc.isSneaking,
-          isStartled: enc.isStartled,
-          startleStage: enc.startleStage,
-          difficultyClass: enc.difficultyClass,
-          targetRadiusOverride: enc.currentTargetRadius,
-          royalOddsOverride: royalTestBoostRef.current ? 0.25 : undefined,
-        },
-        saveDataRef.current.encyclopedia
-      );
+      const resolution=resolveHeartbeat(enc,saveDataRef.current.encyclopedia,enc.plan,taps);
 
       // Update & autosave in SaveStore immediately
       const updatedSave = recordCatchInSave(
@@ -1080,10 +1057,13 @@ export default function App() {
         },
         enc.speciesId,
         resolution.quality,
-        resolution.pet
+        resolution.pet,
       );
       saveStore.save(updatedSave);
+      saveDataRef.current = updatedSave;
       setSaveData(updatedSave);
+      if (updatedSave.activeCompanionId && !companionInstanceRef.current)
+        spawnCompanionInScene(updatedSave.activeCompanionId);
 
       if (resolution.quality === 'Perfect' || resolution.quality === 'Good') {
         const isRoyal = resolution.pet?.variant === 'Royal';
@@ -1093,6 +1073,7 @@ export default function App() {
 
         if (targetWild) {
           triggerParticleBurst(targetWild.rig.group.position, isRoyal);
+          setNearbyPet(null);
           targetWild.active = false;
           targetWild.isFleeing = false;
           targetWild.isRelocating = false;
@@ -1101,10 +1082,17 @@ export default function App() {
           targetWild.respawnTimer = rollRandomRespawnDelaySeconds();
         }
 
+        playerRig.celebrate();
         setLastCatchResolution(resolution);
         setShellState('catch_reveal');
       } else {
-        // Failed catch always triggers Stage 3: pet runs far away from the player and disappears (50m respawn timer)
+        const advice='Lost the rhythm.';
+        // Keep the introductory encounter available until the first catch.
+        if (!updatedSave.ownedPets.length && enc.spawnId === 'spawn_flicker_lamp') {
+          soundEngine.playCatchFail();
+          setToastBanner({text:advice + ' Try again with Flicker.',tone:'rose'});
+          return;
+        }
         soundEngine.playCatchFail();
         cameraShakeIntensity = 0.09;
         if (targetWild) {
@@ -1115,10 +1103,7 @@ export default function App() {
           targetWild.mood = 'wary';
           targetWild.rig.setMoodState('wary');
         }
-        showToast(
-          `Missed the sweet spot! ${SPECIES_BY_ID[enc.speciesId]?.name ?? 'The pet'} broke free and fled far away!`,
-          'rose'
-        );
+        setToastBanner({text:`${advice} ${spCfg.name} fled.`,tone:'rose'});
       }
     };
 
@@ -1138,7 +1123,7 @@ export default function App() {
 
     simControlsRef.current = {
       teleportPlayerTo: (x: number, z: number, targetYaw?: number) => {
-        cancelHeldThrow();
+        cancelSync();
         const y = world.getGroundHeightAt(x, z);
         playerRig.group.position.set(x, y, z);
         if (typeof targetYaw === 'number') {
@@ -1147,21 +1132,22 @@ export default function App() {
         }
         setShellState('playing');
       },
-      startHoldingThrow: () => {
+      startSync: () => {
+
         let best: WildPetInstance | null = null;
         let bestDist = TUNING.catchRangeMeters;
         for (const wp of wildPets) {
-          if (!wp.active || wp.isFleeing) continue;
+          if (!wp.active || wp.isFleeing || wp.isRelocating) continue;
           const d = wp.rig.group.position.distanceTo(playerRig.group.position);
           if (d <= bestDist) {
             bestDist = d;
             best = wp;
           }
         }
-        if (best) startHoldingThrowOnPet(best);
+        if (best) startSyncOnPet(best);
       },
-      releaseHeldThrow,
-      cancelHeldThrow,
+      cast,finishSync,
+      cancelSync,
       setSneakToggle: (sneak: boolean) => {
         manualSneakToggle = sneak;
         setIsSneakingUI(sneak);
@@ -1170,8 +1156,9 @@ export default function App() {
         virtualStick = { dx, dz };
       },
       respawnAllPets: () => {
-        cancelHeldThrow();
+        cancelSync();
         wildPets.forEach((wp) => {
+          refreshSpawn(wp);
           wp.active = true;
           wp.isFleeing = false;
           wp.fleeTimer = 0;
@@ -1199,8 +1186,8 @@ export default function App() {
       },
       resetCamera: () => {
         camOrbitYaw = 0;
-        camOrbitPitch = 0.46;
-        camOrbitDistance = 10.6;
+        camOrbitPitch = 0.25;
+        camOrbitDistance = 5.75;
       },
       setCameraSubject: (subject: 'player' | 'pet') => {
         camSubject = subject;
@@ -1440,23 +1427,38 @@ export default function App() {
     // Keyboard & Pointer Listeners
     const onKeyDown = (e: KeyboardEvent) => {
       soundEngine.notifyUserGesture();
-      if (isTrainingOpenRef.current) {
+      if (overlay.current) {
+        if (e.code==='Escape'||e.code==='KeyG') closeOverlay();
         return;
       }
+      if (isTrainingOpenRef.current || isEvolutionModalOpenRef.current) return;
+      if (shellStateRef.current==='catch_reveal' && e.target instanceof HTMLButtonElement && ['Space','Enter'].includes(e.code)) return;
+      if(shellStateRef.current==='catch_reveal' && e.code==='Escape'){setShellState('playing');return;}
+      if (e.repeat && !e.code.startsWith('Arrow')) return;
+      if (e.target instanceof HTMLInputElement && e.code!=='Escape') return;
+      if (shellStateRef.current === 'title' && e.target instanceof HTMLButtonElement && (e.code==='Space'||e.code==='Enter')) return;
+      if (shellStateRef.current !== 'playing' && !['Escape','Tab','Space','Enter','KeyM'].includes(e.code)) return;
+      if (isGameMenuOpenRef.current || isBagOpenRef.current || isPartyOpenRef.current) {
+        if (e.code==='Escape' || (isBagOpenRef.current && e.code==='KeyB') || (isPartyOpenRef.current && e.code==='KeyP')) {
+          setIsGameMenuOpen(false);setIsBagOpen(false);setIsPartyOpen(false);
+        }
+        return;
+      }
+      if(activeEncounterRef.current && e.code!=='Escape' && e.code!=='KeyM')return;
       heldKeys[e.code] = true;
 
       if (e.code === 'AltLeft' || e.code === 'AltRight' || e.key === 'Alt') {
         e.preventDefault();
         setIsAltHeld(true);
         isAltHeldRef.current = true;
-        hasLastMousePos = false;
+
         return;
       }
 
       if (e.code === 'KeyB') {
         if (shellStateRef.current === 'playing') {
           setIsBagOpen((prev) => !prev);
-          cancelHeldThrow();
+          cancelSync();
         }
         return;
       }
@@ -1464,7 +1466,7 @@ export default function App() {
       if (e.code === 'KeyP') {
         if (shellStateRef.current === 'playing') {
           setIsPartyOpen((prev) => !prev);
-          cancelHeldThrow();
+          cancelSync();
         }
         return;
       }
@@ -1498,7 +1500,7 @@ export default function App() {
         return;
       }
 
-      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      if (e.code === 'KeyX') {
         setIsSprinting(true);
         isSprintingRef.current = true;
       }
@@ -1506,6 +1508,9 @@ export default function App() {
         manualSneakToggle = !manualSneakToggle;
         setIsSneakingUI(manualSneakToggle);
         showToast(manualSneakToggle ? 'Sneak Mode: Locked ON' : 'Sneak Mode: OFF', 'gold');
+      } else if (e.code==='KeyG'&&shellStateRef.current==='playing'){
+        cancelSync();
+        setMapOpen(true);
       } else if (e.code === 'KeyM') {
         const muted = soundEngine.toggleMute();
         setIsMuted(muted);
@@ -1530,10 +1535,10 @@ export default function App() {
           return;
         }
         if (activeEncounterRef.current) {
-          cancelHeldThrow();
+          cancelSync();
         } else if (shellStateRef.current === 'playing') {
           setIsGameMenuOpen(true);
-          cancelHeldThrow();
+          cancelSync();
         } else if (
           shellStateRef.current === 'paused' ||
           shellStateRef.current === 'encyclopedia' ||
@@ -1544,7 +1549,7 @@ export default function App() {
       } else if (e.code === 'Tab') {
         e.preventDefault();
         if (shellStateRef.current === 'playing') {
-          cancelHeldThrow();
+          cancelSync();
           setShellState('encyclopedia');
         } else if (shellStateRef.current === 'encyclopedia') {
           setShellState('playing');
@@ -1576,7 +1581,7 @@ export default function App() {
           if (e.code === 'Space' || e.code === 'KeyE') {
             e.preventDefault();
             if (!e.repeat && !activeEncounterRef.current) {
-              simControlsRef.current?.startHoldingThrow();
+              simControlsRef.current?.startSync();
             }
           }
         } else if (shellStateRef.current === 'catch_reveal' && (e.code === 'Space' || e.code === 'Enter')) {
@@ -1593,18 +1598,13 @@ export default function App() {
         e.preventDefault();
         setIsAltHeld(false);
         isAltHeldRef.current = false;
-        hasLastMousePos = false;
+
       }
-      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      if (e.code === 'KeyX') {
         setIsSprinting(false);
         isSprintingRef.current = false;
       }
-      if ((e.code === 'Space' || e.code === 'KeyE') && activeEncounterRef.current) {
-        e.preventDefault();
-        releaseHeldThrow();
-      }
     };
-
     const onWindowPointerMove = (e: PointerEvent) => {
       if (
         shellStateRef.current !== 'playing' ||
@@ -1614,7 +1614,7 @@ export default function App() {
         isPartyOpenRef.current ||
         isTrainingOpenRef.current
       ) {
-        hasLastMousePos = false;
+
         return;
       }
       // Touch / pen drag support
@@ -1627,29 +1627,6 @@ export default function App() {
         camOrbitPitch = THREE.MathUtils.clamp(camOrbitPitch + dy * 0.0055, -0.08, 0.75);
         return;
       }
-      // Mouse panning without needing to hold a mouse button down
-      if (e.pointerType === 'mouse' || !e.pointerType) {
-        const targetEl = e.target as HTMLElement | null;
-        const isOverInteractiveHud = targetEl
-          ? Boolean(targetEl.closest('button, input, select, textarea, [role="dialog"]'))
-          : false;
-        if (isOverInteractiveHud) {
-          hasLastMousePos = false;
-          return;
-        }
-        if (!hasLastMousePos) {
-          hasLastMousePos = true;
-          lastMouseX = e.clientX;
-          lastMouseY = e.clientY;
-          return;
-        }
-        const dx = e.clientX - lastMouseX;
-        const dy = e.clientY - lastMouseY;
-        lastMouseX = e.clientX;
-        lastMouseY = e.clientY;
-        camOrbitYaw -= dx * 0.0065;
-        camOrbitPitch = THREE.MathUtils.clamp(camOrbitPitch + dy * 0.005, -0.08, 0.75);
-      }
     };
 
     const onWindowPointerUp = (e: PointerEvent) => {
@@ -1657,24 +1634,21 @@ export default function App() {
         isCamDragging = false;
         camDragPointerId = null;
       }
-      if (activeEncounterRef.current) {
-        releaseHeldThrow();
-      }
     };
-
     const onBlur = () => {
       for (const k of Object.keys(heldKeys)) heldKeys[k] = false;
+      isSprintingRef.current = false; setIsSprinting(false);
       virtualStick = { dx: 0, dz: 0 };
       isCamDragging = false;
       camDragPointerId = null;
-      hasLastMousePos = false;
+
       setIsAltHeld(false);
       isAltHeldRef.current = false;
       setIsSneakingUI(manualSneakToggle);
-      cancelHeldThrow();
+      cancelSync();
     };
 
-    // Raycast press-and-hold on wild pet in 3D scene, or touch-drag canvas to pan camera around subject
+    // Raycast tap on wild pet in 3D scene, or touch-drag canvas to pan camera around subject
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     const onCanvasPointerDown = (e: PointerEvent) => {
@@ -1691,6 +1665,7 @@ export default function App() {
       }
 
       if (e.button === 0) {
+
         const rect = renderer.domElement.getBoundingClientRect();
         pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1702,30 +1677,25 @@ export default function App() {
           if (hits.length > 0) {
             const dist = wp.rig.group.position.distanceTo(playerRig.group.position);
             if (dist <= TUNING.catchRangeMeters) {
-              startHoldingThrowOnPet(wp);
+
+              startSyncOnPet(wp);
               return;
             } else {
-              showToast(`Sneak closer to ${SPECIES_BY_ID[wp.species]?.name ?? 'the pet'} without startling it to hold Throw!`, 'gold');
+              showToast(`Sneak closer to ${SPECIES_BY_ID[wp.species]?.name ?? 'the pet'} without startling it to start Heartbeat Sync!`, 'gold');
             }
             break;
           }
         }
       }
 
-      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
-        isCamDragging = true;
-        camDragPointerId = e.pointerId;
-        prevCamX = e.clientX;
-        prevCamY = e.clientY;
-      } else {
-        hasLastMousePos = true;
-        lastMouseX = e.clientX;
-        lastMouseY = e.clientY;
-      }
+      isCamDragging = true;
+      camDragPointerId = e.pointerId;
+      prevCamX = e.clientX;
+      prevCamY = e.clientY;
     };
 
     const onCanvasWheel = (e: WheelEvent) => {
-      if (shellStateRef.current !== 'playing') return;
+      if (shellStateRef.current !== 'playing' || overlay.current) return;
       camOrbitDistance = THREE.MathUtils.clamp(camOrbitDistance + e.deltaY * 0.005, 2.4, 7.5);
     };
 
@@ -1734,6 +1704,7 @@ export default function App() {
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
       camera.aspect = w / h;
+      camera.fov = w<h ? 72 : 52;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       if (composer) composer.setSize(w, h);
@@ -1745,21 +1716,42 @@ export default function App() {
     window.addEventListener('pointermove', onWindowPointerMove);
     window.addEventListener('pointerup', onWindowPointerUp);
     window.addEventListener('blur', onBlur);
+    window.addEventListener('pointercancel', onBlur);
+    document.addEventListener('visibilitychange',onBlur);
     window.addEventListener('resize', onResize);
     renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown);
     renderer.domElement.addEventListener('wheel', onCanvasWheel, { passive: true });
 
     // Main 60fps Clock & Simulation Loop
-    const clock = new THREE.Clock();
+    const clock = new THREE.Timer();
+    const smoothLook = new THREE.Vector3();
+    let shoulderSide = 0;
+    const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let focusBlend=0, strideOffset=0;
     let animFrameId = 0;
     let hudUpdateCounter = 0;
-    let pausedRenderFrame = 0;
 
+
+    const portrait=new THREE.PerspectiveCamera(32,1,.02,160);
+    const previousPose=new THREE.Vector3(),portraitHead=new THREE.Vector3();
+    let arrive=(!reducedMotion&&!saveDataRef.current.ownedPets.length&&Math.hypot(initialSavedPos.x,initialSavedPos.z-12)<.22)?0:Infinity;
+    let firstFrame=0;
+    const stage=container.parentElement!;
+    const skipArrival=()=>{
+      if(arrive===Infinity)return;
+      arrive=Infinity;
+      delete stage.dataset.arriving;
+    };
+    const skipOnKey=(event:KeyboardEvent)=>{if(shellStateRef.current==='playing'&&!event.repeat)skipArrival()};
+    const skipOnTouch=()=>{if(shellStateRef.current==='playing')skipArrival()};
+    window.addEventListener('keydown',skipOnKey);
+    window.addEventListener('pointerdown',skipOnTouch,true);
     const tick = () => {
       animFrameId = requestAnimationFrame(tick);
+      clock.update();
       const rawDt = clock.getDelta();
       const dt = Math.min(rawDt, 0.05); // Clamped frame delta time
-      const elapsed = clock.getElapsedTime();
+      const elapsed = clock.getElapsed();
 
       if (hitstopTimer > 0) {
         hitstopTimer -= dt;
@@ -1768,6 +1760,66 @@ export default function App() {
       }
 
       const mode = shellStateRef.current;
+      headBarsOverlay.hidden=fitting.current||mode!=='playing';
+      if(fitting.current&&!document.hidden){
+        // Borrow the live rig and town light without touching travel, wild states or the player's camera.
+        const {zoom,angle,action}=pose.current;
+        previousPose.copy(playerRig.group.position);
+        const heading=playerRig.group.rotation.y;
+        playerRig.group.position.set(0,.12,12);
+        playerRig.group.rotation.y=angle;
+        playerRig.group.visible=true;
+        playerRig.updateAnimation(elapsed,0,false,0,action);
+        const w=container.clientWidth,h=container.clientHeight,stack=w<720&&h>w;
+        const panel=stack?Math.min(h*.52,418):0;
+        const side=stack?0:Math.min(w*.5,404);
+        const close=zoom&&playerRig.headPosition(portraitHead);
+        const active=action==='Celebrate'||action==='Catch';
+        const y=close?portraitHead.y+.05:action==='Celebrate'?1.06:.964;
+        const x=close?portraitHead.x*.73:0;
+        const z=close?portraitHead.z:12;
+        const distance=zoom?(active?1.39:1.23):action==='Celebrate'?4.62:4.22;
+        portrait.aspect=w/h;
+        portrait.position.set(x,y+(zoom?.009:.12),z+distance*h/(h-panel));
+        portrait.lookAt(x,y,z);
+        portrait.setViewOffset(w,h,side*.5,panel*.5,w,h);
+        world.animate(reducedMotion?0:elapsed,timeOfDayRef.current,playerRig.group.position);
+        skyDome.position.copy(portrait.position);
+        if(lens) lens.render(scene,portrait,portrait.position.z-z);
+        else renderer.render(scene,portrait);
+        playerRig.group.position.copy(previousPose);
+        playerRig.group.rotation.y=heading;
+        return;
+      }
+      if (mode !== 'playing' || overlay.current || isEvolutionModalOpenRef.current || document.hidden ||
+          isTrainingOpenRef.current || isPartyOpenRef.current || isBagOpenRef.current || isGameMenuOpenRef.current) return;
+
+      // One brief live reverse shot of the selected twin on a fresh save.
+      // Cut to the normal follow camera without changing the player's heading.
+      if(arrive!==Infinity){
+        if(!firstFrame)firstFrame=performance.now();
+        if(!playerRig.ready()&&performance.now()-firstFrame<1800)return;
+        if(!arrive)playerRig.greet();
+        arrive+=Math.min(rawDt,.085);
+        const duration=1.84;
+        if(arrive<duration){
+          stage.dataset.arriving='yes';
+          const t=THREE.MathUtils.smootherstep(arrive,0,duration);
+          headBarsOverlay.hidden=true;
+          const hero=playerRig.group.position;
+          playerRig.updateAnimation(elapsed,0,false,0);
+          const zoom=camera.aspect<1?2.65:1.88;
+          portrait.clearViewOffset();portrait.aspect=camera.aspect;portrait.updateProjectionMatrix();
+          portrait.position.set(hero.x-.52+t*.26,1.48+t*.06,hero.z-zoom-t*.3);
+          portrait.lookAt(hero.x+(camera.aspect<1?0:.26),1.34-t*.07,hero.z);
+          world.animate(elapsed,timeOfDayRef.current,hero);
+          skyDome.position.copy(portrait.position);
+          if(lens)lens.render(scene,portrait,zoom+t*.3);
+          else renderer.render(scene,portrait);
+          return;
+        }
+        skipArrival();
+      }
 
       // World collision checking helper (so player and fleeing pets stay in walkable space)
       const checkBlocked = (posX: number, posZ: number): boolean => {
@@ -1870,19 +1922,10 @@ export default function App() {
 
       // 1. Update Player Movement & Sneak Status (locked in place while actively holding Throw)
       let currentSpeed = 0;
-      const isSneaking =
-        heldKeys['ShiftLeft'] ||
-        heldKeys['ShiftRight'] ||
-        manualSneakToggle ||
-        (Math.hypot(virtualStick.dx, virtualStick.dz) > 0.05 &&
-          Math.hypot(virtualStick.dx, virtualStick.dz) <= 0.52);
+      const fromX=playerRig.group.position.x,fromZ=playerRig.group.position.z;
+      const isSneaking = sneakingNow();
 
-      const isPausedByMenu =
-        isGameMenuOpenRef.current ||
-        isBagOpenRef.current ||
-        isPartyOpenRef.current ||
-        isTrainingOpenRef.current;
-      if (mode === 'playing' && !activeEncounterRef.current && !isPausedByMenu) {
+      if (!activeEncounterRef.current) {
         let moveX = virtualStick.dx;
         let moveZ = virtualStick.dz;
 
@@ -1900,8 +1943,8 @@ export default function App() {
 
         const len = Math.hypot(moveX, moveZ);
         if (len > 0.05) {
-          const normX = moveX / Math.max(1, len);
-          const normZ = moveZ / Math.max(1, len);
+          const normX = moveX / len;
+          const normZ = moveZ / len;
           // Rotate movement vector by horizontal camera yaw so forward is always away from camera
           const cosYaw = Math.cos(camOrbitYaw);
           const sinYaw = Math.sin(camOrbitYaw);
@@ -1911,7 +1954,7 @@ export default function App() {
           const maxSpeed = isSneaking
             ? TUNING.sneakSpeed
             : isSprintingActive
-            ? TUNING.normalSpeed * 1.45
+            ? 3.83
             : TUNING.normalSpeed;
           currentSpeed = maxSpeed * Math.min(1, len);
 
@@ -1963,28 +2006,37 @@ export default function App() {
             }
           }
 
-          playerYaw = Math.atan2(moveX, moveZ);
-          playerRig.group.rotation.y = THREE.MathUtils.lerp(
-            playerRig.group.rotation.y,
-            playerYaw,
-            0.22
-          );
+          const travelX=playerRig.group.position.x-fromX, travelZ=playerRig.group.position.z-fromZ;
+          const distance=Math.hypot(travelX,travelZ);
+          currentSpeed=distance/Math.max(dt,.001);
+          playerYaw = Math.atan2(distance?travelX:moveX,distance?travelZ:moveZ);
+          const turn=playerYaw-playerRig.group.rotation.y;
+          playerRig.group.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*16));
 
-          stepSoundTimer -= dt;
-          if (stepSoundTimer <= 0) {
+          distanceToStep-=distance;
+          if (distance>0&&distanceToStep <= 0) {
             const hab = world.getHabitatAt(playerRig.group.position.x, playerRig.group.position.z);
             soundEngine.playFootstep(isSneaking, hab === 'park' ? 'park' : hab === 'alley' ? 'alley' : 'city');
-            stepSoundTimer = isSneaking ? 0.48 : (isSprintingActive ? 0.17 : 0.26);
+            distanceToStep=isSneaking?.46:currentSpeed>1.68?.98:.62;
           }
         }
       }
 
-      if (throwAnimProgress > 0) {
-        throwAnimProgress += dt * 3.4;
-        if (throwAnimProgress >= 1) throwAnimProgress = 0;
+      const castTime=castStarted===null?0:Math.max(.0001,(performance.now()-castStarted)/1000);
+      const release=throwAnimProgress<releaseTime && castTime>=releaseTime;
+      throwAnimProgress=castTime;
+      // Always evaluate frame 49, even on a frame that overshot the release.
+      playerRig.updateAnimation(elapsed,currentSpeed,isSneaking,release?releaseTime:castTime);
+      if(release){
+        if(!playerRig.handPosition(launch))launch.copy(playerRig.group.position).add(new THREE.Vector3(0,1.1,0));
+        soundEngine.playThrowWhoosh();
+        isRingFlying=true;
+        thrownRingGroup.visible=true;
+      }else if(castTime>0 && castTime<releaseTime){
+        thrownRingGroup.visible=playerRig.handPosition(thrownRingGroup.position);
+        thrownRingGroup.scale.setScalar(.22*THREE.MathUtils.smoothstep(castTime,.21,.55));
+        thrownRingGroup.rotation.set(.7,-playerYaw,0);
       }
-
-      playerRig.updateAnimation(elapsed, currentSpeed, isSneaking, throwAnimProgress);
 
       // --- 3D Forage Bushes Update ---
       for (const bush of bushInstancesRef.current) {
@@ -2062,8 +2114,10 @@ export default function App() {
       if (companionInstanceRef.current) {
         const comp = companionInstanceRef.current;
         const pPos = playerRig.group.position;
-        // Companion trails BEHIND player heading (negative Z in player local space)
-        const backDir = new THREE.Vector3(-0.6, 0, -1.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), playerRig.group.rotation.y);
+        // Leave the centre sightline open, especially for the larger final forms.
+        const spread = camera.aspect<1 ? 1.12 : 1.5;
+        const backDir = new THREE.Vector3(spread,0,.24).applyAxisAngle(new THREE.Vector3(0,1,0),camOrbitYaw);
+        if(checkBlocked(pPos.x+backDir.x,pPos.z+backDir.z)) backDir.negate();
         const followTarget = pPos.clone().add(backDir);
         followTarget.y = world.getGroundHeightAt(followTarget.x, followTarget.z);
 
@@ -2155,6 +2209,7 @@ export default function App() {
             const randomSpawnPos = pickRandomHabitatSpot(wp, playerRig.group.position, 10.0);
             wp.homePos.copy(randomSpawnPos);
             wp.wanderTarget.copy(randomSpawnPos);
+            refreshSpawn(wp);
             wp.active = true;
             wp.isFleeing = false;
             wp.isRelocating = false;
@@ -2287,10 +2342,8 @@ export default function App() {
           continue;
         }
 
-        // STARTLE & WARINESS RULES (Expanded 7.5m detection radius):
-        // - Normal walking (moving without sneak) fills startle rapidly (~1.0s - 1.2s).
-        // - Sneak walking slowly creeps wariness upward all the way to 100% if the player never pauses (~4.5s).
-        // - Standing still (or moving outside 7.5m) slowly decays the bar (~5s from full to calm).
+        // Preserve the distance a careful player can travel before a startle,
+        // independent of animation speed, analogue input strength and frame rate.
         const isMovingInPlay = mode === 'playing' && currentSpeed > 0.05;
         const isNormalWalking = isMovingInPlay && !isSneaking;
         const isSneakWalking = isMovingInPlay && isSneaking;
@@ -2299,12 +2352,12 @@ export default function App() {
           const closeness = Math.max(0, 1 - distToPlayer / TUNING.startleDistanceMeters);
 
           if (isNormalWalking || isSneakWalking) {
-            // Normal walk fills in ~1.1s; Sneak walk creeps up slowly (~4.5s if never pausing)
+
             const fillRate = isNormalWalking
               ? 0.85 + closeness * 0.65
               : 0.16 + closeness * 0.12;
 
-            wp.startleProgress = Math.min(1, wp.startleProgress + fillRate * dt);
+            wp.startleProgress = Math.min(1, wp.startleProgress + fillRate * dt * currentSpeed / (isSneakWalking ? 3 : 6));
           } else {
             // Standing still inside detection range: slow calm-down decay (~5s from 100% to 0%)
             wp.startleProgress = Math.max(0, wp.startleProgress - 0.20 * dt);
@@ -2326,7 +2379,7 @@ export default function App() {
           soundEngine.playPetStartledSqueak();
 
           if (activeEncounterRef.current?.spawnId === wp.spawnId) {
-            cancelHeldThrow();
+            cancelSync();
           }
 
           const spName = SPECIES_BY_ID[wp.species]?.name ?? 'Wild pet';
@@ -2337,8 +2390,8 @@ export default function App() {
             wp.relocateTarget.copy(pickRandomHabitatSpot(wp, playerRig.group.position, 8.5));
             showToast(
               nextStage === 1
-                ? `❗ ${spName} was startled (Stage 1)! It ran to a new spot — sweet spot is smaller!`
-                : `❗❗ ${spName} is on high alert (Stage 2)! It ran away — sweet spot is tiny & ring is very fast!`,
+                ? `❗ ${spName} was startled (Stage 1)! It ran to a new spot — timing is tighter!`
+                : `❗❗ ${spName} is on high alert (Stage 2)! It ran away — watch the beat carefully!`,
               'gold'
             );
           } else {
@@ -2397,6 +2450,12 @@ export default function App() {
         }
 
         wp.rig.updateAnimation(elapsed, 0, false, wp.startleProgress);
+        const beat=isBeingTargeted?syncPulse.current:0;
+        if(beat && wp.species==='flicker'){
+          wp.rig.leftWingOrArm.rotation.y+=beat*.52;
+          wp.rig.rightWingOrArm.rotation.y-=beat*.52;
+        }
+        wp.rig.group.scale.setScalar((SPECIES_WORLD_SCALE[wp.species]??1)*(1+beat*.055));
 
         if (distToPlayer < closestDist) {
           closestDist = distToPlayer;
@@ -2414,75 +2473,23 @@ export default function App() {
         }
       }
 
-      // 3. In-World Expanding & Shrinking Resonance Ring While Holding Throw
+      // Keep the camera on the same animal during both heartbeat phases.
       const enc = activeEncounterRef.current;
       const targetWild = enc ? wildPets.find((w) => w.spawnId === enc.spawnId) : null;
 
       if (isRingFlying) {
-        ringFlightProgress += dt * 4.2;
-        const t = Math.min(1, ringFlightProgress);
-        _tempVecA.copy(playerRig.group.position).add(new THREE.Vector3(0, 1.1, 0));
-        _tempVecB.set(-2.2, 3.6, -8.5);
+        const t=THREE.MathUtils.clamp((castTime-releaseTime)/flightTime,0,1);
+        thrownRingGroup.scale.setScalar(.22+.89*THREE.MathUtils.smoothstep(t,.04,.88));
+        thrownRingGroup.rotation.x=.7*(1-t);
+        _tempVecA.copy(launch);
+        _tempVecB.copy(landing);
         thrownRingGroup.position.lerpVectors(_tempVecA, _tempVecB, t);
-        thrownRingGroup.position.y += Math.sin(t * Math.PI) * 1.1;
+        thrownRingGroup.position.y += Math.sin(t * Math.PI) * .38;
         thrownRingGroup.rotation.y = elapsed * 12;
         if (t >= 1) {
           isRingFlying = false;
           thrownRingGroup.visible = false;
         }
-      }
-
-      if (
-        mode === 'playing' &&
-        enc &&
-        targetWild &&
-        targetWild.active &&
-        !targetWild.isFleeing &&
-        !targetWild.isRelocating
-      ) {
-        const spCfg = SPECIES_BY_ID[enc.speciesId];
-        const elapsedRingMs = performance.now() - enc.ringStartTimestampMs;
-        const normRadius = computeNormalizedRingRadius(
-          elapsedRingMs,
-          spCfg,
-          enc.isStartled,
-          enc.difficultyClass,
-          enc.startleStage
-        );
-        setRingRadiusUI(normRadius);
-
-        const latencyToleranceNormalized =
-          (TUNING.latencyToleranceMs / spCfg.ringDurationMs) * 0.35;
-        const timing = evaluateRingTiming(normRadius, spCfg, true, latencyToleranceNormalized, {
-          targetRadius: enc.currentTargetRadius,
-          difficultyClass: enc.difficultyClass,
-          startleStage: enc.startleStage,
-        });
-
-        // Chime audio pulse
-        soundEngine.playRingPulse(spCfg.ringTone, normRadius, enc.isStartled);
-
-        // Position 3D world rings directly around the target pet in the live world
-        worldResonanceRing.visible = true;
-        worldSweetSpotRing.visible = true;
-        worldResonanceRing.position
-          .copy(targetWild.rig.group.position)
-          .add(new THREE.Vector3(0, 0.58, 0));
-        worldSweetSpotRing.position.copy(worldResonanceRing.position);
-        worldResonanceRing.scale.setScalar(Math.max(0.06, normRadius * 1.45));
-        worldSweetSpotRing.scale.setScalar(Math.max(0.06, enc.currentTargetRadius * 1.45));
-
-        // Turn bright GREEN in the sweet spot!
-        if (timing.quality === 'Perfect') {
-          worldResonanceRingMat.color.setHex(0x22c55e); // Vivid Emerald Green Sweet Spot
-        } else if (timing.quality === 'Good') {
-          worldResonanceRingMat.color.setHex(0x86efac); // Soft Light Green Good Zone
-        } else {
-          worldResonanceRingMat.color.setHex(0xf59e0b); // Amber Outside Zone
-        }
-      } else {
-        worldResonanceRing.visible = false;
-        worldSweetSpotRing.visible = false;
       }
 
       // 4. Update Burst Particles & Ambient Anime Wind Motes
@@ -2518,18 +2525,11 @@ export default function App() {
       }
       moteInstanced.instanceMatrix.needsUpdate = true;
 
+      world.nestEggs.forEach((egg,index)=>{ const record=saveDataRef.current.nestSlots?.[index]?.egg;egg.visible=!!record&&getEggStage(record.conceivedAt)!=="breeding"; });
+      world.animate(reducedMotion?0:elapsed,timeOfDayRef.current,targetWild?.rig.group.position??playerRig.group.position);
+
       // 5. Camera Follow, Orbit Pan Around Subject & Shake
-      if (mode === 'title') {
-        const panAngle = elapsed * 0.22;
-        _camTargetPos.set(
-          -2.2 + Math.cos(panAngle) * 9.2,
-          5.0 + Math.sin(elapsed * 0.5) * 0.6,
-          -8.5 + Math.sin(panAngle) * 9.2
-        );
-        _camLookAt.set(-2.2, 3.1, -8.5);
-        camera.position.lerp(_camTargetPos, 0.06);
-        camera.lookAt(_camLookAt);
-      } else {
+      {
         // Determine subject center: either the nearby wild pet (if subject mode is 'pet' and pet is active) or the player
         const focusedWildPet =
           camSubject === 'pet' && closestPetInfo
@@ -2546,19 +2546,20 @@ export default function App() {
           // Low third-person adventure camera: looks forward at eye level down the path
           // The player character appears centered low in frame with the world stretching ahead
           // Fade the forward look-ahead out as the camera pitches up so the camera keeps facing the player instead of rising away from them
-          const fwdLookDist = 14.0 * THREE.MathUtils.clamp(1 - (camOrbitPitch - 0.16) / 0.3, 0, 1);
+          const fwdLookDist = 3.25 * THREE.MathUtils.clamp(1 - (camOrbitPitch - 0.16) / 0.3, 0, 1);
           _camLookAt.set(
             playerRig.group.position.x - Math.sin(camOrbitYaw) * fwdLookDist,
-            playerRig.group.position.y + 1.45,
+            playerRig.group.position.y + (isSneaking ? 1.03 : 1.29),
             playerRig.group.position.z - Math.cos(camOrbitYaw) * fwdLookDist
           );
         }
 
-        const horizDist = camOrbitDistance * Math.cos(camOrbitPitch);
+        strideOffset=THREE.MathUtils.damp(strideOffset,reducedMotion?0:currentSpeed>1.68?.45:isSneaking?-.31:0,5,dt);
+        const horizDist = (camOrbitDistance+strideOffset) * Math.cos(camOrbitPitch);
         const vertDist = camOrbitDistance * Math.sin(camOrbitPitch);
 
         const subjectOriginX = focusedWildPet ? focusedWildPet.rig.group.position.x : playerRig.group.position.x;
-        const subjectOriginY = focusedWildPet ? focusedWildPet.rig.group.position.y + 0.65 : playerRig.group.position.y + 1.48;
+        const subjectOriginY = focusedWildPet ? focusedWildPet.rig.group.position.y + 0.65 : playerRig.group.position.y + (isSneaking ? 1.17 : 1.37);
         const subjectOriginZ = focusedWildPet ? focusedWildPet.rig.group.position.z : playerRig.group.position.z;
 
         _camTargetPos.set(
@@ -2567,12 +2568,56 @@ export default function App() {
           subjectOriginZ + Math.cos(camOrbitYaw) * horizDist
         );
 
+        // Ease over one shoulder when approaching head on. Keep the same side while
+        // aligned so the trainer never flicks across the pet when the player stops.
+        const near = !targetWild && !focusedWildPet && closestPetInfo && !closestPetInfo.isFleeing &&
+          closestPetInfo.distance < 8.4
+          ? wildPets.find(w => w.spawnId === closestPetInfo?.spawnId)
+          : null;
+        if (near) {
+          const dx = near.rig.group.position.x - subjectOriginX;
+          const dz = near.rig.group.position.z - subjectOriginZ;
+          const rightX = Math.cos(camOrbitYaw), rightZ = -Math.sin(camOrbitYaw);
+          const side = dx * rightX + dz * rightZ;
+          const ahead = dx * rightZ - dz * rightX;
+          if (Math.abs(side) > .32 || !shoulderSide) shoulderSide = side < -.32 ? -1 : 1;
+          const weight = (1 - THREE.MathUtils.smoothstep(Math.abs(side), .23, 1.2)) *
+            (1 - THREE.MathUtils.smoothstep(ahead, 5.6, 8.4)) *
+            THREE.MathUtils.smoothstep(ahead, 0, 1.2);
+          const offset = shoulderSide * weight * Math.min(1.84, horizDist * .4);
+          _camTargetPos.x += offset * rightX;
+          _camTargetPos.z += offset * rightZ;
+          _camTargetPos.y += .29 * weight;
+        } else if (!targetWild) shoulderSide = 0;
+
+        playerRig.group.visible=!targetWild||castTime>0;
+        if(targetWild&&castTime>0){
+          // Cut away from the rhythm target only after the last successful tap.
+          const origin=playerRig.group.position;
+          const distance=origin.distanceTo(landing);
+          const span=2*Math.tan(THREE.MathUtils.degToRad(camera.fov*.5));
+          const width=Math.max(2.54,(distance+1.62)/camera.aspect)/span;
+          const slide=reducedMotion?0:THREE.MathUtils.smootherstep(castTime,.57,1.18);
+          _camLookAt.copy(origin).lerp(landing,.47+.065*slide);
+          _camLookAt.y+=.8;
+          const yaw=playerYaw-1.416-slide*.24;
+          _camTargetPos.set(_camLookAt.x+Math.sin(yaw)*width,_camLookAt.y+.52,_camLookAt.z+Math.cos(yaw)*width);
+        }else if (targetWild) {
+          const animal=targetWild.rig.group.position;
+          const yaw=Math.atan2(playerRig.group.position.x-animal.x,playerRig.group.position.z-animal.z)+.19;
+          const scale=(SPECIES_WORLD_SCALE[targetWild.species]??.39)/.39;
+          const distance=(camera.aspect<1 ? 2.76 : 2.18)*scale;
+          _camLookAt.copy(animal);
+          _camLookAt.y+=.78*targetWild.rig.group.scale.y;
+          _camTargetPos.set(animal.x+Math.sin(yaw)*distance,animal.y+1.01*scale,animal.z+Math.cos(yaw)*distance);
+        }
         // Camera occlusion handling: pull the camera in front of the first world object
         // (tree canopies, buildings) blocking the line of sight to the subject, so they
         // never hide the player. Only the position target is clamped - the player's orbit
         // yaw / pitch / distance inputs are untouched, and the camera glides back out
         // through the existing damping as soon as the line of sight clears.
         _camOcclusionOrigin.set(subjectOriginX, subjectOriginY, subjectOriginZ);
+        if(targetWild) _camOcclusionOrigin.copy(_camLookAt);
         _camOcclusionDir.copy(_camTargetPos).sub(_camOcclusionOrigin);
         const camSightDist = _camOcclusionDir.length();
         if (camSightDist > 0.001) {
@@ -2599,10 +2644,11 @@ export default function App() {
           }
         }
 
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, _camTargetPos.x, 9.5, dt);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, _camTargetPos.y, 9.5, dt);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, _camTargetPos.z, 9.5, dt);
-        camera.lookAt(_camLookAt);
+        focusBlend=targetWild?1:Math.max(0,focusBlend-dt*3);
+        const ease=reducedMotion||castTime>0||!smoothLook.lengthSq()?1:1-Math.exp(-dt*(targetWild?18:10));
+        camera.position.lerp(_camTargetPos,ease);
+        smoothLook.lerp(_camLookAt,ease);
+        camera.lookAt(smoothLook);
 
         // Foliage occlusion fade: any registered canopy whose volume crosses the line from the
         // followed subject to the actual camera melts to 18% opacity (its outline hides) so a
@@ -2644,31 +2690,33 @@ export default function App() {
         }
       }
 
-      if (cameraShakeIntensity > 0.001) {
+      if (!reducedMotion && cameraShakeIntensity > 0.001) {
         camera.position.x += Math.sin(elapsed * 55) * cameraShakeIntensity;
         camera.position.y += Math.cos(elapsed * 48) * cameraShakeIntensity;
         cameraShakeIntensity = THREE.MathUtils.damp(cameraShakeIntensity, 0, 10, dt);
       }
 
+      skyDome.position.copy(camera.position);
       camera.updateMatrixWorld();
+      focusDistance=targetWild?camera.position.distanceTo(_camLookAt):0;
 
       // Project tiny individual startle indicator + '?' / '!' reaction icon directly over each pet's head
       const viewW = container.clientWidth || window.innerWidth;
       const viewH = container.clientHeight || window.innerHeight;
       for (const wp of wildPets) {
-        if (mode !== 'playing' || !wp.active) {
+        if (mode !== 'playing' || enc || !wp.active) {
           wp.headBarEl.style.display = 'none';
           continue;
         }
         const distToPlayer = wp.rig.group.position.distanceTo(playerRig.group.position);
         const showBar =
-          distToPlayer <= TUNING.startleDistanceMeters || wp.startleProgress > 0.005 || wp.isFleeing;
+          distToPlayer <= 9.5 || wp.startleProgress > 0.005 || wp.isFleeing;
         if (!showBar) {
           wp.headBarEl.style.display = 'none';
           continue;
         }
         _tempVecA.copy(wp.rig.group.position);
-        _tempVecA.y += 1.05 * wp.rig.group.scale.y;
+        _tempVecA.y += (wp.rig.royalAuraGroup.visible?2.15:1.6) * wp.rig.group.scale.y;
         _tempVecA.project(camera);
         if (_tempVecA.z > 1) {
           wp.headBarEl.style.display = 'none';
@@ -2729,6 +2777,7 @@ export default function App() {
         setWildPetMapData(
           wildPets.map((wp) => ({
             id: wp.spawnId,
+            royal:wp.rig.royalAuraGroup.visible,
             x: wp.rig.group.position.x,
             z: wp.rig.group.position.z,
             active: wp.active,
@@ -2794,15 +2843,7 @@ export default function App() {
 
       if (!isContextLost) {
         try {
-          if (isPausedByMenu) {
-            if (pausedRenderFrame % 30 === 0) {
-              renderScene();
-            }
-            pausedRenderFrame++;
-          } else {
-            pausedRenderFrame = 0;
-            renderScene();
-          }
+          renderScene();
         } catch {
           // Guard against transient rendering or WebGL context errors
         }
@@ -2813,17 +2854,24 @@ export default function App() {
 
     return () => {
       cancelAnimationFrame(animFrameId);
+      window.removeEventListener('keydown',skipOnKey);
+      window.removeEventListener('pointerdown',skipOnTouch,true);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('pointermove', onWindowPointerMove);
       window.removeEventListener('pointerup', onWindowPointerUp);
+      playerRig.dispose();avatar.current=null;
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('pointercancel', onBlur);
+      document.removeEventListener('visibilitychange',onBlur);
+      soundEngine.stopRing();
       window.removeEventListener('resize', onResize);
       renderer.domElement.removeEventListener('pointerdown', onCanvasPointerDown);
       renderer.domElement.removeEventListener('wheel', onCanvasWheel);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       try {
+        lens?.dispose();
         if (composer) composer.dispose();
         renderer.forceContextLoss();
         renderer.dispose();
@@ -2935,6 +2983,7 @@ export default function App() {
     const newStage = currentStage + 1;
     const bondXp = (saveDataRef.current.companionBonds || {})[petId]?.bondXp ?? 0;
 
+    if (!isPetEligibleToEvolve(currentPet, bondXp)) return;
     // Check if pet would immediately be eligible for yet another stage due to excess XP
     const nextPetCandidate: OwnedPet = {
       ...currentPet,
@@ -2959,7 +3008,9 @@ export default function App() {
     };
     saveStore.save(nextSave);
     setSaveData(nextSave);
-    showToast('✨ Pet evolved successfully!', 'green');
+    saveDataRef.current = nextSave;
+    if(companionInstanceRef.current?.pet.id===petId) spawnCompanionInSceneRef.current?.(petId);
+    showToast('Welcome, '+formName(nextPetCandidate)+'!', 'green');
   }, [showToast]);
 
   const handleDeclineEvolution = useCallback((petId: string) => {
@@ -3025,172 +3076,29 @@ export default function App() {
     saveData.companionBonds,
   ]);
 
-  const flickerOwnedCount = saveData.ownedPets.filter((p) => p.species === 'flicker').length;
-  const isFlickerUnlocked = Boolean(saveData.encyclopedia.flicker?.unlocked);
-  const unlockedSpeciesCount = SPECIES_LIST.filter((s) => saveData.encyclopedia[s.id]?.unlocked).length;
-  // Level formula: driven by player XP
-  const playerLevel = calculatePlayerLevelFromXp(saveData.xp || 0);
   const currentHabitatCfg = HABITATS_BY_ID[currentHabitat];
-
-  const encounterSpecies = activeEncounter ? SPECIES_BY_ID[activeEncounter.speciesId] : null;
-  const ringTimingEval =
-    activeEncounter && encounterSpecies
-      ? evaluateRingTiming(
-          ringRadiusUI,
-          encounterSpecies,
-          activeEncounter.isSneaking,
-          (TUNING.latencyToleranceMs / encounterSpecies.ringDurationMs) * 0.35,
-          {
-            targetRadius: activeEncounter.currentTargetRadius,
-            difficultyClass: activeEncounter.difficultyClass,
-            startleStage: activeEncounter.startleStage,
-          }
-        )
-      : null;
 
   return (
     <div
       onClick={handleUserGesture}
-      className="relative w-screen h-screen overflow-hidden bg-[#13101D] select-none font-['Plus_Jakarta_Sans']"
+      data-fitting={dressing} className="adventure relative w-screen h-screen overflow-hidden bg-[#13101D] select-none font-['Plus_Jakarta_Sans']"
     >
       {/* Isolated 3D WebGL Canvas */}
       <div ref={canvasMountRef} className="absolute inset-0 w-full h-full" />
 
-      {/* =====================================================================
-          1. TITLE SCREEN OVERLAY
-         ===================================================================== */}
-      {shellState === 'title' && (
-        <div className="absolute inset-0 z-20 flex flex-col justify-between p-6 sm:p-10 md:p-14 bg-gradient-to-t from-[#0D0A14]/92 via-[#0D0A14]/30 to-transparent pointer-events-auto">
-          <div className="flex items-center justify-between gap-3 pt-[env(safe-area-inset-top,0px)]">
-            <span className="text-[11px] sm:text-xs font-mono text-amber-200/80 tracking-wide">
-              MILESTONE 1 · FLICKER ROOFTOP PROTOTYPE
-            </span>
-            <button
-              onClick={() => {
-                const m = soundEngine.toggleMute();
-                setIsMuted(m);
-              }}
-              className="px-3 py-1.5 rounded-lg bg-[#181524]/90 border border-white/15 text-xs font-medium text-amber-100 hover:bg-[#231E34] transition-colors"
-            >
-              {isTouchDevice ? (isMuted ? 'Audio: Muted' : 'Audio: On') : isMuted ? 'Audio: Muted (M)' : 'Audio: On (M)'}
-            </button>
-          </div>
-
-          <div className="max-w-xl my-auto">
-            <svg
-              viewBox="0 0 460 115"
-              className="w-full max-w-sm sm:max-w-md h-auto drop-shadow-[0_6px_24px_rgba(245,158,11,0.35)]"
-              role="img"
-              aria-label="Nestlings Title Lockup"
-            >
-              <defs>
-                <linearGradient id="nestGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#FFFBEB" />
-                  <stop offset="45%" stopColor="#FDE047" />
-                  <stop offset="100%" stopColor="#EA580C" />
-                </linearGradient>
-              </defs>
-              <circle
-                cx="52"
-                cy="58"
-                r="36"
-                fill="none"
-                stroke="url(#nestGoldGrad)"
-                strokeWidth="5"
-                strokeDasharray="180 30"
-              />
-              <circle
-                cx="52"
-                cy="58"
-                r="21"
-                fill="none"
-                stroke="#FDE68A"
-                strokeWidth="2.5"
-                opacity="0.8"
-              />
-              <path
-                d="M40 66 C38 48, 52 36, 66 42 C60 46, 63 54, 68 56 C58 64, 46 68, 40 66 Z"
-                fill="url(#nestGoldGrad)"
-              />
-              <circle cx="56" cy="50" r="3" fill="#181524" />
-              <circle cx="57" cy="49" r="1.2" fill="#FFFFFF" />
-              <text
-                x="104"
-                y="72"
-                fontFamily="Fredoka, Plus Jakarta Sans, sans-serif"
-                fontSize="58"
-                fontWeight="700"
-                fill="url(#nestGoldGrad)"
-                letterSpacing="1"
-              >
-                NESTLINGS
-              </text>
-              <text
-                x="107"
-                y="98"
-                fontFamily="Plus Jakarta Sans, sans-serif"
-                fontSize="13"
-                fontWeight="600"
-                fill="#FDE68A"
-                letterSpacing="3.5"
-              >
-                RESONANCE RING · FLICKER (M1)
-              </text>
-            </svg>
-
-            <p className="text-sm md:text-base text-amber-50/90 mt-3 leading-relaxed max-w-lg">
-              Explore the city block at dusk. Sneak near <strong className="text-amber-300">Flicker</strong> on the
-              rooftop ledge (within 3.8m), <strong className="text-emerald-300">{isTouchDevice ? 'hold the Catch button' : 'hold the Throw button'}</strong> as the
-              Resonance Ring expands and shrinks, and release when the ring turns <strong className="text-emerald-400">GREEN</strong> for a Perfect Catch!
-            </p>
-
-            <div className="flex flex-wrap items-center gap-3 mt-6">
-              <button
-                onClick={() => setShellState('playing')}
-                className="px-6 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm shadow-lg transition-transform active:scale-95 whitespace-nowrap shrink-0"
-              >
-                {flickerOwnedCount > 0
-                  ? `Continue (${flickerOwnedCount} Flicker${flickerOwnedCount > 1 ? 's' : ''} Caught)`
-                  : isTouchDevice ? 'Start Exploring' : 'Start Exploring (Enter / Space)'}
-              </button>
-              <button
-                onClick={() => setShellState('encyclopedia')}
-                className="px-4 py-3 rounded-xl bg-[#181524]/90 hover:bg-[#231F32] border border-amber-200/25 text-amber-100 font-semibold text-sm transition-colors whitespace-nowrap shrink-0"
-              >
-                Encyclopedia ({unlockedSpeciesCount}/{SPECIES_LIST.length})
-              </button>
-              <button
-                onClick={() => setShellState('breeding')}
-                className="px-4 py-3 rounded-xl bg-[#181524]/90 hover:bg-[#231F32] border border-amber-400/30 text-amber-300 font-semibold text-sm transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
-              >
-                <span>🪺 Nests (Lvl {playerLevel})</span>
-              </button>
-              <button
-                onClick={() => setShellState('paused')}
-                className="px-4 py-3 rounded-xl bg-[#181524]/90 hover:bg-[#231F32] border border-white/15 text-slate-300 hover:text-white font-medium text-xs transition-colors whitespace-nowrap shrink-0"
-              >
-                Core Tests / Timing Tools
-              </button>
-            </div>
-          </div>
-
-          <div className="text-[11px] sm:text-xs text-amber-100/75 font-mono tracking-wide pb-[env(safe-area-inset-bottom,0px)]">
-            {isTouchDevice
-              ? 'Drag Joystick to Move · Small Push to Sneak · Hold Catch Button & Release on Green'
-              : 'WASD Move · Shift/C Sneak · Hold Space/Throw to Expand & Shrink Ring · Release on Green'}
-          </div>
-        </div>
-      )}
-
-      {/* =====================================================================
-          2. CLEAN GAMEPLAY-FIRST HUD & IN-WORLD RESONANCE RING (Playing State)
-         ===================================================================== */}
-      {shellState !== 'title' && (
+      <div className="arrival" aria-hidden="true"><div><small>✦ &nbsp; {twin} &nbsp; ✦</small>First flight</div></div>
+      {dressing && <DressingRoom unlocked={accessories} twin={twin} choose={setTwin} family={family} change={changeFamily} pose={pose.current} close={closeOverlay}/>}
+      {shellState === 'title' && !dressing && <Title dress={openDresser} twin={twin} choose={setTwin} start={()=>setShellState('playing')}
+        resume={saveData.ownedPets.length>0 || saveData.xp>0}
+        guide={()=>setGuideOpen(true)} touch={isTouchDevice}
+        muted={isMuted} toggle={()=>setIsMuted(soundEngine.toggleMute())}/>}
+      {guideOpen && <FieldGuide touch={isTouchDevice} close={closeOverlay}/>}
+      {shellState !== 'title' && !isTrainingOpen && !dressing && (
         <div className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between p-2 sm:p-4 pt-[max(env(safe-area-inset-top),10px)] pb-[max(env(safe-area-inset-bottom),10px)] pl-[max(env(safe-area-inset-left),10px)] pr-[max(env(safe-area-inset-right),10px)]">
           {/* Top Perimeter Row: Minimap (Top-Left) & Bag, Party, Menu (Top-Right) */}
-          <div className="flex flex-wrap items-start justify-between gap-3 w-full">
+          <div className="hud-bar" style={{visibility:activeEncounter?"hidden":"visible"}}>
             {/* Top-Left: Functional Expandable Minimap showing real X/Z and heading */}
-            <Minimap
+            <Minimap save={saveData} isExpanded={mapOpen} setIsExpanded={v=>{simControlsRef.current?.cancelSync();setMapOpen(v)}}
               playerX={playerCoords.x}
               playerZ={playerCoords.z}
               playerYaw={playerCoords.yaw}
@@ -3204,11 +3112,11 @@ export default function App() {
             />
 
             {/* Top-Center: Player Level & Quick Nest Look */}
-            <div className="mx-auto flex pointer-events-auto order-first w-full justify-center pb-1 sm:order-none sm:w-auto sm:pt-0 sm:pb-0">
+            <div className="progress-panel">
               <TopStatusBar
                 saveData={saveData}
                 onOpenNests={() => {
-                  simControlsRef.current?.cancelHeldThrow();
+                  simControlsRef.current?.cancelSync();
                   setShellState('breeding');
                 }}
                 instantHatchTest={instantHatchTest}
@@ -3216,49 +3124,54 @@ export default function App() {
             </div>
 
             {/* Top-Right: Loose group of three small circular outline-icon buttons */}
-            <div className="flex items-center gap-2 pointer-events-auto shrink-0 ml-auto">
+            <div className="hud-actions">
+              <button title="Collection (Tab)" aria-label="Open collection" onClick={()=>{simControlsRef.current?.cancelSync();setShellState('encyclopedia')}}><Glyph id="book"/><span>Journal</span></button>
               <button
                 onClick={() => {
                   setIsBagOpen(true);
-                  simControlsRef.current?.cancelHeldThrow();
+                  simControlsRef.current?.cancelSync();
                 }}
                 className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full flex items-center justify-center bg-[#14111F]/80 hover:bg-[#1E192E]/95 border border-white/20 hover:border-amber-400/50 shadow-xl backdrop-blur-md text-amber-100 transition-all active:scale-95"
                 title="Bag & Inventory (B)"
                 aria-label="Open Bag & Inventory"
               >
-                <BackpackIcon className="w-5 h-5" />
+                <BackpackIcon/><span>Bag</span>
               </button>
 
               <button
                 onClick={() => {
                   setIsPartyOpen(true);
-                  simControlsRef.current?.cancelHeldThrow();
+                  simControlsRef.current?.cancelSync();
                 }}
                 className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full flex items-center justify-center bg-[#14111F]/80 hover:bg-[#1E192E]/95 border border-white/20 hover:border-amber-400/50 shadow-xl backdrop-blur-md text-amber-100 transition-all active:scale-95"
                 title="Party & Companions (P)"
                 aria-label="Open Party & Companions"
               >
-                <PawIcon className="w-5 h-5" />
+                <PawIcon/><span>Party</span>
               </button>
 
               <button
                 onClick={() => {
                   setIsGameMenuOpen(true);
-                  simControlsRef.current?.cancelHeldThrow();
+                  simControlsRef.current?.cancelSync();
                 }}
                 className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full flex items-center justify-center bg-[#14111F]/80 hover:bg-[#1E192E]/95 border border-white/20 hover:border-amber-400/50 shadow-xl backdrop-blur-md text-amber-100 transition-all active:scale-95"
                 title="Pause Menu & Settings (Esc)"
                 aria-label="Open Pause Menu & Settings"
               >
-                <MenuIcon className="w-5 h-5" />
+                <MenuIcon/><span>Menu</span>
               </button>
             </div>
           </div>
 
+          {shellState==='playing'&&!mapOpen&&!activeEncounter&&!nearbyGym&&!nearbyBush&&!nearbyNest&&<Trail near={nearbyPet} save={saveData} catching={!!activeEncounter} touch={isTouchDevice} sneak={isSneakingUI}
+            hidden={dockCollapsed&&!activeEncounter} ready={!!(nearbyBush||nearbyGym||nearbyNest)}
+            guide={()=>setGuideOpen(true)}/>}
           {/* Toast Notification (Top-anchored so it never blocks the middle of the screen) */}
           {toastBanner && (
             <div
-              className={`fixed top-16 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-xl text-xs font-semibold shadow-2xl text-center max-w-sm pointer-events-none ${
+              role="status"
+              className={`feedback fixed top-16 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-xl text-xs font-semibold shadow-2xl text-center max-w-sm pointer-events-none ${
                 toastBanner.tone === 'rose'
                   ? 'bg-rose-950/95 border border-rose-400 text-rose-100'
                   : toastBanner.tone === 'green'
@@ -3266,106 +3179,25 @@ export default function App() {
                   : 'bg-[#14111F]/95 border border-amber-400 text-amber-100'
               }`}
             >
-              {toastBanner.text}
+              {toastBanner.trace ? (
+                <div className="miss-trace">
+                  <svg aria-hidden="true" viewBox="-28 -28 56 56" fill="none">
+                    <circle r={10+15*toastBanner.trace.target} stroke="#7af2b9" strokeWidth="3" />
+                    <circle r={10+15*toastBanner.trace.radius} stroke="#ffde8a" strokeWidth="1.8" />
+                  </svg>
+                  <span>{toastBanner.text}</span>
+                </div>
+              ) : toastBanner.text}
             </div>
           )}
 
-          {/* Single Compact Side Resonance Bar (Right Side Only during active throw) */}
-          {shellState === 'playing' && activeEncounter && encounterSpecies && ringTimingEval && (() => {
-            const targetR = ringTimingEval.targetRadius;
-            const sweetCenterPct = (1 - targetR) * 100;
-            const perfectTopPct = Math.max(0, (1 - (targetR + ringTimingEval.effectivePerfectHalfWidth)) * 100);
-            const perfectHeightPct = Math.min(100 - perfectTopPct, ringTimingEval.effectivePerfectHalfWidth * 2 * 100);
-            const goodTopPct = Math.max(0, (1 - (targetR + ringTimingEval.effectiveGoodHalfWidth)) * 100);
-            const goodHeightPct = Math.min(100 - goodTopPct, ringTimingEval.effectiveGoodHalfWidth * 2 * 100);
-            const markerTopPct = Math.max(2, Math.min(98, (1 - ringRadiusUI) * 100));
-            const isPerfect = ringTimingEval.quality === 'Perfect';
-            const isGood = ringTimingEval.quality === 'Good';
-            const tierMeta = CATCH_DIFFICULTY_TIERS[activeEncounter.difficultyClass];
-            const startleMeta = STARTLE_STAGE_CONFIG[activeEncounter.startleStage];
-
-            return (
-              <div className="fixed top-1/2 -translate-y-1/2 right-[max(env(safe-area-inset-right),14px)] sm:right-6 pointer-events-none flex items-center gap-2 z-20">
-                <div className="flex flex-col items-end gap-1">
-                  {/* Difficulty Tier & Multi-Hit Counter Badge */}
-                  <div className="px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide bg-[#14111F]/92 border border-amber-400/40 text-amber-200 shadow-lg flex items-center gap-1.5">
-                    <span>{tierMeta.label}</span>
-                    <span className="text-emerald-300 font-mono font-extrabold">
-                      Hit {activeEncounter.currentHitIndex + 1}/{activeEncounter.requiredHits}
-                    </span>
-                  </div>
-
-                  {/* Startle Stage Badge when startled */}
-                  {activeEncounter.startleStage > 0 && (
-                    <div className="px-2 py-0.5 rounded-md text-[9px] font-extrabold tracking-wide bg-rose-950/90 border border-rose-400/60 text-rose-200 shadow">
-                      {startleMeta.label}
-                    </div>
-                  )}
-
-                  <div
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold tracking-wider uppercase border shadow-lg ${
-                      isPerfect
-                        ? 'bg-emerald-500 text-slate-950 border-white'
-                        : isGood
-                        ? 'bg-emerald-950/90 text-emerald-300 border-emerald-400/60'
-                        : 'bg-[#14111F]/90 text-amber-300 border-white/15'
-                    }`}
-                  >
-                    {isPerfect ? '★ RELEASE!' : isGood ? 'GOOD' : 'HOLD'}
-                  </div>
-                </div>
-
-                <div
-                  className={`relative w-3.5 sm:w-4 h-44 sm:h-52 rounded-full bg-[#14111F]/90 border overflow-hidden shadow-2xl transition-colors ${
-                    isPerfect
-                      ? 'border-emerald-400 shadow-[0_0_16px_rgba(34,197,94,0.65)]'
-                      : isGood
-                      ? 'border-emerald-400/60'
-                      : 'border-white/20'
-                  }`}
-                >
-                  {/* Good Timing Band */}
-                  <div
-                    style={{
-                      top: `${goodTopPct}%`,
-                      height: `${goodHeightPct}%`,
-                    }}
-                    className="absolute inset-x-0 bg-emerald-400/20"
-                  />
-
-                  {/* Green Sweet-Spot Band */}
-                  <div
-                    style={{
-                      top: `${perfectTopPct}%`,
-                      height: `${perfectHeightPct}%`,
-                    }}
-                    className="absolute inset-x-0 bg-emerald-500/75 border-y border-emerald-300"
-                  />
-
-                  {/* Sweet-Spot Center Hairline */}
-                  <div
-                    style={{ top: `${sweetCenterPct}%` }}
-                    className="absolute inset-x-0 h-[2px] -translate-y-1/2 bg-white/90"
-                  />
-
-                  {/* Moving Ring Indicator Bar */}
-                  <div
-                    style={{ top: `${markerTopPct}%` }}
-                    className={`absolute inset-x-0 h-2.5 -translate-y-1/2 rounded-full transition-colors ${
-                      isPerfect
-                        ? 'bg-emerald-300 ring-2 ring-white shadow-[0_0_12px_#22c55e]'
-                        : isGood
-                        ? 'bg-emerald-300'
-                        : 'bg-amber-400'
-                    }`}
-                  />
-                </div>
-              </div>
-            );
-          })()}
+          {activeEncounter && <Heartbeat plan={activeEncounter.plan} name={activeEncounter.name}
+            royal={activeEncounter.royal} pulse={v=>{syncPulse.current=v}}
+            cast={()=>simControlsRef.current?.cast()} finish={taps=>simControlsRef.current?.finishSync(taps)}
+            cancel={()=>simControlsRef.current?.cancelSync()}/>}
 
           {/* Proximity Prompt for Rustling Forage Bush */}
-          {shellState === 'playing' && nearbyBush && !activeEncounter && (
+          {shellState === 'playing' && nearbyBush && !nearbyGym && !nearbyNest && !activeEncounter && (
             <div className="mt-auto mx-auto mb-[calc(max(env(safe-area-inset-bottom),16px)+118px)] pointer-events-auto max-w-md w-full px-2 animate-in fade-in duration-150 sm:mb-2">
               <button
                 onClick={() => simControlsRef.current?.harvestBush(nearbyBush.id)}
@@ -3449,7 +3281,7 @@ export default function App() {
           )}
 
           {/* Dedicated Touch Controls for Mobile (Rendered ONLY on touch devices, no PC crosshair/buttons) */}
-          {shellState === 'playing' && isTouchDevice && (
+          {shellState === 'playing' && isTouchDevice && !activeEncounter && (
             <div className="pointer-events-none fixed inset-x-0 bottom-0 top-0">
               {/* Left Side: Virtual Joystick (Faint outline while idle, clearer while dragged, no text label) */}
               <div
@@ -3484,44 +3316,23 @@ export default function App() {
                     onTossBerry={(itemId) => simControlsRef.current?.tossBait(itemId)}
                     onOpenBag={() => {
                       setIsBagOpen(true);
-                      simControlsRef.current?.cancelHeldThrow();
+                      simControlsRef.current?.cancelSync();
                     }}
                   />
                 )}
 
                 {/* Contextual Target Catch Button: ONLY appears when a valid wild pet is in catch range */}
-                {nearbyPet && !nearbyPet.isFleeing && nearbyPet.distance <= TUNING.catchRangeMeters && (
+                {!activeEncounter && nearbyPet && !nearbyPet.isFleeing && nearbyPet.distance <= TUNING.catchRangeMeters && (
                   <button
                     onPointerDown={(e) => {
+                      e.preventDefault();
                       e.stopPropagation();
                       e.currentTarget.setPointerCapture(e.pointerId);
-                      simControlsRef.current?.startHoldingThrow();
+                      simControlsRef.current?.startSync();
                     }}
-                    onPointerUp={(e) => {
-                      e.stopPropagation();
-                      simControlsRef.current?.releaseHeldThrow();
-                    }}
-                    onPointerCancel={(e) => {
-                      e.stopPropagation();
-                      simControlsRef.current?.releaseHeldThrow();
-                    }}
-                    className={`min-w-[48px] min-h-[48px] px-4 py-2.5 rounded-2xl font-bold text-xs shadow-2xl flex items-center gap-2 border touch-none select-none backdrop-blur-md transition-all active:scale-95 cursor-pointer ${
-                      activeEncounter
-                        ? ringTimingEval?.quality === 'Perfect'
-                          ? 'bg-emerald-500/80 text-white border-white scale-105 shadow-emerald-500/40 ring-2 ring-emerald-300'
-                          : 'bg-amber-400/70 text-slate-950 border-amber-200'
-                        : 'bg-emerald-600/40 hover:bg-emerald-600/60 text-emerald-100 border-emerald-400/50'
-                    }`}
-                    aria-label="Hold to throw catch ring"
-                  >
-                    <CatchRingIcon className="w-5 h-5" />
-                    <span className="font-extrabold whitespace-nowrap">
-                      {activeEncounter
-                        ? ringTimingEval?.quality === 'Perfect'
-                          ? 'RELEASE!'
-                          : 'HOLDING...'
-                        : 'Catch'}
-                    </span>
+                    aria-label="Start Heartbeat Sync"
+                    className="rounded-2xl px-4 py-3 bg-emerald-800 text-white font-bold touch-none">
+                    <CatchRingIcon className="w-5 h-5"/>Catch
                   </button>
                 )}
 
@@ -3539,7 +3350,7 @@ export default function App() {
                         ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-amber-500/30'
                         : 'bg-[#181524]/80 text-amber-200 border-white/20'
                     }`}
-                    title="Toggle Sprint Dash (Shift)"
+                    title="Toggle Sprint Dash (X)"
                     aria-label="Toggle Sprint Dash"
                   >
                     <span className="text-base select-none">⚡</span>
@@ -3610,6 +3421,9 @@ export default function App() {
       />
 
       <GameMenuModal
+        dress={()=>{setIsGameMenuOpen(false);openDresser()}}
+        onTitle={()=>{setIsGameMenuOpen(false);setShellState('title')}}
+        onGuide={()=>{setIsGameMenuOpen(false);setGuideOpen(true)}}
         isOpen={isGameMenuOpen}
         saveData={saveData}
         isMuted={isMuted}
@@ -3668,6 +3482,11 @@ export default function App() {
         <CatchRevealModal
           isTouchDevice={isTouchDevice}
           resolution={lastCatchResolution}
+          onTrain={()=>{
+            setTrainingPartner(lastCatchResolution.pet?.id);
+            setShellState('playing');
+            setIsTrainingOpen(true);
+          }}
           speciesHistory={
             lastCatchResolution.pet
               ? saveData.attemptHistoryBySpecies[lastCatchResolution.pet.species]
@@ -3684,6 +3503,7 @@ export default function App() {
         />
       )}
 
+      <React.Suspense fallback={<div className="guide-back text-white">Loading…</div>}>
       {shellState === 'encyclopedia' && (
         <EncyclopediaModal
           saveData={saveData}
@@ -3706,7 +3526,7 @@ export default function App() {
         />
       )}
 
-      {shellState === 'paused' && (
+      {import.meta.env.DEV && shellState === 'paused' && (
         <OwnerHandoffModal
           saveData={saveData}
           onUpdateSave={(next) => {
@@ -3736,15 +3556,18 @@ export default function App() {
       )}
 
       {/* NestGym Training Mini-Game Modal */}
-      <TrainingModal
+      {isTrainingOpen && <TrainingModal
         isOpen={isTrainingOpen}
-        onClose={() => setIsTrainingOpen(false)}
+        initialId={trainingPartner}
+        onClose={() => {setTrainingPartner(undefined);setIsTrainingOpen(false)}}
         saveData={saveData}
         onUpdateSave={(next) => {
           saveStore.save(next);
+          saveDataRef.current = next;
           setSaveData(next);
         }}
-      />
+      />}
+      </React.Suspense>
     </div>
   );
 }

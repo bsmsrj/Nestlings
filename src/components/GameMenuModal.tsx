@@ -1,3 +1,4 @@
+import {soundEngine} from '../audio/soundEngine';
 import React, { useState } from 'react';
 import { CloseIcon, MenuIcon } from './Icons';
 import { SaveDataV2, saveStore } from '../core/saveStore';
@@ -13,6 +14,9 @@ import {
 } from '../core/rules';
 
 export interface GameMenuModalProps {
+  dress:()=>void;
+  onTitle:()=>void;
+  onGuide:()=>void;
   isOpen: boolean;
   saveData: SaveDataV2;
   isMuted: boolean;
@@ -36,7 +40,7 @@ export interface GameMenuModalProps {
 }
 
 export const GameMenuModal: React.FC<GameMenuModalProps> = ({
-  isOpen,
+  dress,onTitle,onGuide,isOpen,
   saveData,
   isMuted,
   cameraSubjectMode,
@@ -57,6 +61,7 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
   onUpdateSave,
   onTriggerEvolutionForPet,
 }) => {
+  const [levels,setLevels] = useState(()=>({effects:soundEngine.volume('effects'),ambience:soundEngine.volume('ambience')}));
   const [activeTab, setActiveTab] = useState<'menu' | 'settings' | 'devtools'>('menu');
   const [devSelectedPetId, setDevSelectedPetId] = useState<string>('');
   const [customXpInput, setCustomXpInput] = useState<string>('');
@@ -153,7 +158,7 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
               <MenuIcon className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-xl font-bold text-amber-100 leading-tight">Game Menu</h2>
+              <h2 className="text-xl font-bold text-amber-100 leading-tight">Paused</h2>
               <div className="flex items-center gap-2 mt-0.5">
                 <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-300 font-bold">
                   Lvl {playerLevel}
@@ -200,7 +205,7 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            Overview & Hub
+            Adventure
           </button>
           <button
             onClick={() => setActiveTab('settings')}
@@ -210,9 +215,9 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            Settings & Controls
+            Controls
           </button>
-          <button
+          {import.meta.env.DEV && <button
             onClick={() => setActiveTab('devtools')}
             className={`flex-1 min-h-[38px] py-1.5 px-3 rounded-lg text-xs font-bold transition-colors ${
               activeTab === 'devtools'
@@ -220,8 +225,8 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            Developer & Tests
-          </button>
+            Studio
+          </button>}
         </div>
 
         {/* TAB 1: Main Menu & Navigation Hub */}
@@ -232,9 +237,10 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
               className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm shadow-lg transition-transform active:scale-[0.99] flex items-center justify-between"
             >
               <span>▶ Resume Game</span>
-              <span className="text-xs font-mono font-bold opacity-80">Esc / Space</span>
+              <span className="text-xs font-mono font-bold opacity-80">Esc</span>
             </button>
 
+            <div className="menu-links"><button onClick={dress}>Dress up</button><button onClick={onGuide}>Field guide</button><button onClick={onTitle}>Title screen</button></div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               {/* Encyclopedia Modal direct trigger */}
               <button
@@ -251,7 +257,7 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
                   </span>
                 </div>
                 <div className="font-bold text-amber-100 group-hover:text-amber-300 transition-colors">
-                  Field Encyclopedia
+                  Field journal
                 </div>
                 <div className="text-[11px] text-slate-400 mt-0.5">
                   View all caught pets, element badges, and genetics history.
@@ -283,7 +289,7 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
           </div>
         )}
 
-        {/* TAB 2: Settings & Controls Guide */}
+        {/* TAB 2: Controls Guide */}
         {activeTab === 'settings' && (
           <div className="space-y-4">
             {/* Audio & Camera Settings */}
@@ -305,6 +311,19 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
                   {isMuted ? '🔇 Muted (M)' : '🔊 Audio On (M)'}
                 </button>
               </div>
+
+              {(['effects','ambience'] as const).map(key=>(
+                <label key={key} className="flex items-center justify-between gap-3 text-xs text-slate-200">
+                  <span className="w-24">{key==='effects'?'Effects':'Ambience'}</span>
+                  <input className="w-28 grow accent-amber-300" type="range" min="0" max="100"
+                    value={levels[key]} disabled={isMuted} onChange={e=>{
+                      const value=e.currentTarget.valueAsNumber;
+                      soundEngine.setVolume(key,value);
+                      setLevels(v=>({...v,[key]:value}));
+                    }}/>
+                  <span className="w-10 text-right tabular-nums">{levels[key]}%</span>
+                </label>
+              ))}
 
               <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
                 <span className="text-xs text-slate-300">Camera Orbit Subject</span>
@@ -351,7 +370,7 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
             {/* Accurate Verified Controls Guide (PC & Mobile) */}
             <div className="p-4 rounded-2xl bg-[#181426] border border-white/10 space-y-2.5">
               <h3 className="text-xs font-bold text-amber-200 uppercase tracking-wider">
-                Controls Guide (Accurate Bindings)
+                Controls
               </h3>
               <div className="space-y-1.5 text-xs text-slate-300">
                 <div className="flex items-start justify-between py-1 border-b border-white/5">
@@ -360,11 +379,11 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
                 </div>
                 <div className="flex items-start justify-between py-1 border-b border-white/5">
                   <span className="font-semibold text-amber-100">Sprint Dash</span>
-                  <span className="font-mono text-amber-300 font-bold">Hold Shift / Mobile ⚡</span>
+                  <span className="font-mono text-amber-300 font-bold">Hold X / Mobile ⚡</span>
                 </div>
                 <div className="flex items-start justify-between py-1 border-b border-white/5">
                   <span className="font-semibold text-amber-100">Sneak / Crouch</span>
-                  <span className="font-mono text-slate-400">Press C to toggle / Mobile Crouch</span>
+                  <span className="font-mono text-slate-400">Shift / C to toggle / Mobile Crouch</span>
                 </div>
                 <div className="flex items-start justify-between py-1 border-b border-white/5">
                   <span className="font-semibold text-amber-100">Quick Toss Berries</span>
@@ -375,16 +394,16 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
                   <span className="font-mono text-slate-400">Press F / Mobile 🐾</span>
                 </div>
                 <div className="flex items-start justify-between py-1 border-b border-white/5">
-                  <span className="font-semibold text-amber-100">Reveal Cursor & Click HUD</span>
+                  <span className="font-semibold text-amber-100">Pause camera drag</span>
                   <span className="font-mono text-amber-300 font-bold">Hold [Alt]</span>
                 </div>
                 <div className="flex items-start justify-between py-1 border-b border-white/5">
                   <span className="font-semibold text-amber-100">Camera Orbit / Look</span>
-                  <span className="font-mono text-slate-400">Move mouse / Drag canvas / Q, R</span>
+                  <span className="font-mono text-slate-400">Drag canvas / Q, R</span>
                 </div>
                 <div className="flex items-start justify-between py-1 border-b border-white/5">
-                  <span className="font-semibold text-amber-100">Hold & Throw Catch Ring</span>
-                  <span className="font-mono text-emerald-300 font-bold">Hold Space / E / Click Pet</span>
+                  <span className="font-semibold text-amber-100">Heartbeat Sync</span>
+                  <span className="font-mono text-emerald-300 font-bold">Space / E / Tap</span>
                 </div>
                 <div className="flex items-start justify-between py-1 border-b border-white/5">
                   <span className="font-semibold text-amber-100">Interact with Nest (Park)</span>
@@ -437,7 +456,7 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
                   🎯 Catch Difficulty Class Test Toggle
                 </h3>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  Flicker, Mossle, and Rustle are Lv1 Common by default. Toggle a tier to test faster ring speeds, smaller random sweet spots, multi-hit chains, and tier startle rules:
+                  Higher tiers add beats and tighten timing. Royals add one extra beat. Changes to Royal odds apply on the next spawn.
                 </p>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -460,7 +479,7 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
                           isActive ? 'text-slate-900' : 'text-amber-300/80'
                         }`}
                       >
-                        {cfg.minHits}–{cfg.maxHits} hits · {cfg.ringSpeedMultiplier}x spd
+                        {3+['common','uncommon','rare','legendary'].indexOf(tier)} beats
                       </div>
                     </button>
                   );
@@ -468,9 +487,9 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
               </div>
               <div className="text-[10px] text-slate-400 font-mono">
                 {catchDifficultyOverride === 'common'
-                  ? 'Lv1 Common: Startle Stage 1 relocates (smaller sweetspot), Stage 2 relocates (tiny sweetspot + fast ring), 3rd startle or fail despawns (50m respawn).'
+                  ? 'Lv1 Common: Startle Stage 1 relocates (tighter timing), Stage 2 relocates (tight timing), 3rd startle or fail despawns (50m respawn).'
                   : catchDifficultyOverride === 'uncommon'
-                  ? 'Lv2 Uncommon: Skips Stage 1! 1st startle goes straight to Stage 2 (relocates with tiny sweetspot + fast ring); 2nd startle or fail despawns.'
+                  ? 'Lv2 Uncommon: Skips Stage 1! 1st startle goes straight to Stage 2 (relocates with tight timing); 2nd startle or fail despawns.'
                   : 'Lv3 Rare / Lv4 Legendary: Only Stage 3 applies — 1st startle or any failed catch immediately flees & despawns (50m random respawn).'}
               </div>
             </div>
@@ -612,7 +631,7 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
               <div className="flex items-center justify-between">
                 <div>
                   <h4 className="font-bold text-amber-100 text-xs">
-                    Full Developer Tools & 19/19 Core Tests
+                    Full Developer Tools & Core Tests
                   </h4>
                   <p className="text-[11px] text-slate-400">
                     Open the complete suite: Dev Mode isolation, instant hatch toggle ({instantHatchTest ? 'ON' : 'OFF'}), Royal boost ({royalTestBoost ? '25%' : '1%'}), seed parity, and test runner.
@@ -634,7 +653,7 @@ export const GameMenuModal: React.FC<GameMenuModalProps> = ({
 
         {/* Footer */}
         <div className="pt-4 mt-4 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
-          <span>Nestlings · Milestone 1 & 2</span>
+          <span>Nestlings</span>
           <button
             onClick={onResume}
             className="min-h-[42px] px-5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 font-semibold text-xs transition-colors"

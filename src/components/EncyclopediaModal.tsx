@@ -1,3 +1,4 @@
+import {formName} from '../core/forms';
 import React, { useState } from 'react';
 import {
   SPECIES_LIST,
@@ -32,12 +33,13 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
   onClose,
 }) => {
   const [selectedSpeciesId, setSelectedSpeciesId] = useState<SpeciesId>('flicker');
-  const [previewMode, setPreviewMode] = useState<'3d' | 'concept'>('3d');
+  const [previewMode, setPreviewMode] = useState<'3d' | 'concept'>('concept');
   const [previewAnim, setPreviewAnim] = useState<'idle' | 'run'>('idle');
   const [previewEye, setPreviewEye] = useState<EyeColourId>('dark_brown');
   const [previewEye2, setPreviewEye2] = useState<EyeColourId | undefined>(undefined);
   const [previewRoyal, setPreviewRoyal] = useState<boolean>(false);
   const [previewCharacter, setPreviewCharacter] = useState<CharacterId>('Hardy');
+  const [previewGender,setPreviewGender]=useState<'male'|'female'>('male');
   const [previewStage, setPreviewStage] = useState<number>(0);
   const [previewTrained, setPreviewTrained] = useState<Record<string, number> | null>(null);
 
@@ -70,22 +72,22 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 pointer-events-auto">
-      <div className="w-full max-w-5xl bg-[#181524] border border-amber-200/15 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="journal w-full max-w-5xl bg-[#181524] border border-amber-200/15 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-[#13101D]">
           <div>
             <h2 className="text-xl font-bold text-amber-50 tracking-tight font-['Fredoka']">
-              Nestlings Field Encyclopedia · Milestone 1
+              Field journal
             </h2>
             <p className="text-xs text-amber-100/60 mt-0.5 tabular-nums">
-              Species Discovered: {unlockedCount} / {M1_ACTIVE_SPECIES.length} · Owned {selectedSpecies.name}s: {ownedOfSpecies.length} · Characters Found: {discoveredCharacters.length} / 25
+              Species {unlockedCount} / {M1_ACTIVE_SPECIES.length} · In your care {ownedOfSpecies.length} · Traits {discoveredCharacters.length} / 25
             </p>
           </div>
           <button
             onClick={onClose}
             className="px-4 py-2 text-xs font-semibold text-amber-100 bg-white/10 hover:bg-white/15 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
-            Close (Esc / Tab)
+            Close
           </button>
         </div>
 
@@ -115,7 +117,7 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
                       key={sp.id}
                       onClick={() => {
                         setSelectedSpeciesId(sp.id);
-                        setPreviewStage(0); setPreviewTrained(null);
+                        setPreviewEye2(undefined);setPreviewGender('male');setPreviewStage(0); setPreviewTrained(null);
                         if (spEntry.unlocked && spEntry.elementsFound.length > 0) {
                           setPreviewEye(ELEMENT_TO_EYE[spEntry.elementsFound[0]]);
                         } else {
@@ -136,23 +138,23 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
                             alt={sp.name}
                             referrerPolicy="no-referrer"
                             className={`w-full h-full object-cover ${
-                              spEntry.unlocked ? '' : 'brightness-0 opacity-60 contrast-200'
+                              spEntry.unlocked ? '' : 'saturate-50'
                             }`}
                           />
                         </div>
                         <div>
                           <div className="text-sm font-bold text-amber-50">
-                            {spEntry.unlocked ? sp.name : `??? (${sp.habitat.toUpperCase()})`}
+                            {sp.name}
                           </div>
                           <div className="text-xs text-amber-100/60 tabular-nums">
                             {spEntry.unlocked
                               ? `Caught: ${spEntry.countCaught} · Elements: ${spEntry.elementsFound.length}/5`
-                              : `Spot in ${sp.habitatLabel}`}
+                              : sp.subtitle}
                           </div>
                         </div>
                       </div>
                       <span className="text-xs font-mono text-amber-300/80 tabular-nums">
-                        {spEntry.unlocked ? 'Unlocked' : 'Locked'}
+                        {spEntry.unlocked ? '✓' : '–'}
                       </span>
                     </button>
                   );
@@ -163,12 +165,12 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
             {/* Caught Pets Collection for Selected Species */}
             <div className="flex-1 flex flex-col min-h-0">
               <div className="text-xs font-semibold text-amber-200/70 mb-2">
-                Your Caught {selectedSpecies.name}s ({ownedOfSpecies.length})
+                Your companions ({ownedOfSpecies.length})
               </div>
               {ownedOfSpecies.length === 0 ? (
                 <div className="p-4 rounded-xl bg-white/5 border border-white/5 text-xs text-slate-400 leading-relaxed">
-                  No {selectedSpecies.name} caught yet. Explore the{' '}
-                  <strong className="text-amber-200">{selectedSpecies.habitatLabel}</strong> to catch your first one and roll its Character & Element!
+                  Find {selectedSpecies.name} near{' '}
+                  <strong className="text-amber-200">{selectedSpecies.habitatLabel}</strong> to add one to your party.
                 </div>
               ) : (
                 <div className="flex flex-col gap-2 max-h-72 overflow-y-auto pr-1">
@@ -185,7 +187,7 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
                           setPreviewEye2(pet.eyeColour2);
                           setPreviewRoyal(pet.variant === 'Royal');
                           setPreviewCharacter(charCfg.id);
-                          setPreviewStage(pet.evolutionStage ?? 0); setPreviewTrained(pet.trainedStats ?? null);
+                          setPreviewGender(pet.gender??'male');setPreviewStage(pet.evolutionStage ?? 0); setPreviewTrained(pet.trainedStats ?? null);
                         }}
                         className="p-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-left flex items-center justify-between transition-colors"
                       >
@@ -206,7 +208,7 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
                             <div className="text-xs font-semibold text-amber-50 truncate flex items-center gap-1.5 flex-wrap">
                               <span>
                                 {pet.variant === 'Royal' ? '★ Royal ' : ''}
-                                {selectedSpecies.name} · {pet.element}
+                                {formName(pet)} · {pet.element}
                                 {pet.element2 ? `/${pet.element2}` : ''} ·{' '}
                                 <span className="text-emerald-300">{charCfg.id}</span>
                               </span>
@@ -215,7 +217,7 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
                               </span>
                               {(pet.evolutionStage ?? 0) > 0 && (
                                 <span className="text-[9px] px-1 py-0.2 rounded font-bold bg-amber-400/20 text-amber-200 border border-amber-400/40">
-                                  Stg {pet.evolutionStage}
+                                  Form {(pet.evolutionStage??0)+1}
                                 </span>
                               )}
                               {pet.isHeterochromic && (
@@ -240,7 +242,7 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
 
           {/* Right Column: Detailed Species Entry + 25-Character Matrix */}
           <div className="lg:col-span-8 p-6 flex flex-col gap-6">
-            {/* Top Showcase Row: 3D Model / Concept Art + Core Info */}
+            {/* Top Showcase Row: 3D view / Portrait + Core Info */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
               <div className="md:col-span-6 bg-[#110E1B] border border-white/10 rounded-xl p-3 flex flex-col justify-between relative">
                 <div className="flex items-center justify-between gap-2 mb-2 z-10">
@@ -253,7 +255,7 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
                           : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      3D Model
+                      3D view
                     </button>
                     <button
                       onClick={() => setPreviewMode('concept')}
@@ -263,7 +265,7 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
                           : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      Concept Art
+                      Portrait
                     </button>
                   </div>
 
@@ -295,11 +297,11 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
 
                 {previewMode === '3d' ? (
                   <Pet3DPreview
-                    species={selectedSpecies.id}
+                    species={selectedSpecies.id} stage={previewStage} gender={previewGender}
                     eyeColour={previewEye}
                     eyeColour2={previewEye2}
                     variant={previewRoyal ? 'Royal' : 'Normal'}
-                    isSilhouette={!entry.unlocked}
+                    isSilhouette={false}
                     animationMode={previewAnim}
                     className="w-full h-56"
                   />
@@ -309,8 +311,8 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
                       src={selectedSpecies.conceptArt}
                       alt={selectedSpecies.name}
                       referrerPolicy="no-referrer"
-                      className={`w-full h-full object-contain ${
-                        entry.unlocked ? '' : 'brightness-0 opacity-75 contrast-200'
+                      className={`w-full h-full object-cover ${
+                        ''
                       }`}
                     />
                   </div>
@@ -320,13 +322,13 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
                   <span>
                     {entry.unlocked
                       ? 'Drag 3D pet to rotate · Switch eye colour or character below'
-                      : 'Silhouette mode — Catch in the wild to unlock'}
+                      : 'Listen for this call'}
                   </span>
                   <button
-                    onClick={() => soundEngine.playRingPulse(selectedSpecies.ringTone, 0.32, true)}
+                    onClick={() => { soundEngine.stopRing(); soundEngine.ringCue(selectedSpecies.ringTone, 0, 1000, .64) }}
                     className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-medium transition-colors whitespace-nowrap shrink-0"
                   >
-                    Play Ring Tone ({selectedSpecies.ringToneLabel})
+                    Play {selectedSpecies.ringToneLabel}
                   </button>
                 </div>
               </div>
@@ -335,17 +337,17 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
               <div className="md:col-span-6 flex flex-col justify-between gap-4">
                 <div>
                   <div className="text-xs text-amber-300/80 font-medium">
-                    {selectedSpecies.habitatLabel} · Ring Tone: {selectedSpecies.ringToneLabel}
+                    {selectedSpecies.habitatLabel} · Heartbeat Sync
                   </div>
                   <h3 className="text-2xl font-bold text-white mt-1 font-['Fredoka']">
-                    {entry.unlocked ? selectedSpecies.name : 'Unrecorded Species'}
+                    {formName({species:selectedSpecies.id,gender:previewGender,evolutionStage:previewStage})}
                   </h3>
                   <p className="text-xs text-amber-100/70 mt-0.5">{selectedSpecies.subtitle}</p>
 
                   <p className="text-sm text-slate-300 mt-2.5 leading-relaxed">
                     {entry.unlocked
                       ? selectedSpecies.personality
-                      : 'Catch at least one specimen of this species in the wild to reveal its full field notes and approved art.'}
+                      : selectedSpecies.catchTips}
                   </p>
                 </div>
 
@@ -354,8 +356,8 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-semibold text-amber-200">
-                        Character Preview: <strong className="text-emerald-300">{activeCharCfg.id}</strong>
-                        <span className="text-[10px] font-mono text-slate-400">{previewStage > 0 ? `· Stage ${previewStage}` : '· Base'}</span>
+                        Trait <strong className="text-emerald-300">{activeCharCfg.id}</strong>
+                        <span className="text-[10px] font-mono text-slate-400">{previewStage > 0 ? `· Form ${previewStage+1}` : '· Base'}</span>
                       </span>
                       {previewRoyal && (
                         <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-[10px] font-bold text-amber-300">
@@ -417,12 +419,23 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
               </div>
             </div>
 
+            <section className="evo-path">
+              <h3>Evolution path</h3>
+              <div>{[0,1,2,3].map(stage=>{
+                const name=(gender:'male'|'female')=>formName({species:selectedSpecies.id,gender,evolutionStage:stage})
+                return <div key={stage} className={stage===previewStage?'current':''}>
+                  <b>{name('male')}{name('female')!==name('male')?' / '+name('female'):''}</b>
+                  <small>{['Base','Level 13','Level 34','Level 50 + full bond'][stage]}</small>
+                </div>
+              })}</div>
+            </section>
+            <details><summary className="journal-more">Compare all 25 character traits</summary>
             {/* 5x5 Core Character Stat Matrix (Matches the uploaded Character Reference Table) */}
             <div className="p-4 rounded-xl bg-[#13101D] border border-white/10">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div>
                   <div className="text-xs font-semibold text-amber-100">
-                    {selectedSpecies.name} 25-Character Core Stat Matrix (Click any Character to preview stats)
+                    Choose a character to preview its stats.
                   </div>
                   <div className="text-[11px] text-slate-400">
                     Rows boost <strong className="text-emerald-300">↑ Increased Stat (+10%)</strong> · Columns lower <strong className="text-rose-300">↓ Decreased Stat (-10% Normal / -5% Royal)</strong> · <strong className="text-amber-300">★ Royals gain +5% to all stats</strong>
@@ -499,9 +512,9 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({
                   </tbody>
                 </table>
               </div>
-            </div>
+            </div></details>
 
-            {/* Bottom Section: Elements Discovered & Eye Colour Swatches (Recolours 3D Model Live) */}
+            {/* Bottom Section: Elements Discovered & Eye Colour Swatches (Recolours 3D view Live) */}
             <div className="p-4 rounded-xl bg-[#13101D] border border-white/10">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div>

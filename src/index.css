@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./adventure.css";
 
 @keyframes flicker-run-cycle {
   0%, 24.99% { background-position: 0% 0%; }

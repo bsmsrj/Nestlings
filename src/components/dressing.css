@@ -1,0 +1,298 @@
+.title-choices {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+.title-choices .guide-button {
+  white-space: nowrap;
+  padding-inline: clamp(13px, 1.5vw, 26px);
+  min-width: 0;
+}
+.fitting {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  background: radial-gradient(ellipse at 33% 43%, transparent 18%, #0e173e57 91%);
+  font-family: var(--body);
+  color: #fff3d8;
+}
+.dresser {
+  width: min(46%, 368px);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  margin-right: 3%;
+  border: 1px solid #ffdaa0;
+  border-radius: 26px;
+  padding: clamp(14px, 2vw, 26px);
+  background: linear-gradient(143deg, #174451f7, #122638f7);
+  box-shadow:
+    0 14px 38px #2030345c,
+    inset 0 0 0 5px #0d202547;
+  backdrop-filter: blur(12px);
+}
+.sewn-label,
+.switch-twin,
+.fit-actions,
+.turntable {
+  font: 400 19px var(--display);
+}
+.sewn-label {
+  color: #ffe1a0;
+  margin: 0 0 16px;
+  text-align: center;
+  font-size: 29px;
+}
+.dresser p {
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  margin: 14px 0 6px;
+  color: #f7e8cf;
+  font-weight: 700;
+}
+.switch-twin,
+.fit-actions,
+.palette-row,
+.turntable div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fitting button {
+  min-height: 40px;
+  border-radius: 30px;
+  cursor: pointer;
+}
+.switch-twin button,
+.fit-actions button,
+.turntable button {
+  flex: 1;
+  background: #09263299;
+  border: 1px solid #88adae54;
+  padding-inline: 12px;
+}
+.switch-twin [aria-pressed='true'],
+.fit-actions button:last-child {
+  background: #ffe39e;
+  color: #542e1a;
+}
+.fit-actions {
+  margin-top: 18px;
+}
+.fit-actions button:first-child {
+  font-size: 15px;
+}
+.palette-row {
+  border-bottom: 1px solid #d5e8d531;
+  padding: 10px 0;
+  font: 400 18px var(--display);
+}
+.palette-row span {
+  flex: 1;
+}
+.palette-row small {
+  display: block;
+  font:
+    700 12px 'Nunito Variable',
+    sans-serif;
+  color: #aec9ca;
+}
+.palette-row button {
+  height: 36px;
+  min-height: 0;
+  width: 36px;
+  border: 2px solid #fff2cc63;
+  box-shadow: inset 0 -4px #0001;
+}
+.palette-row [aria-pressed='true'] {
+  border-color: white;
+  outline: 2px solid #ffc251;
+  outline-offset: 2px;
+}
+.turntable {
+  flex: 1;
+  display: flex;
+  height: 100%;
+  align-items: end;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+}
+.turntable div {
+  background: #15293ce8;
+  padding: 4px;
+  border: 1px solid #f9dba6;
+  border-radius: 34px;
+  margin-bottom: max(14px, 3vh);
+}
+.turntable button {
+  min-width: 48px;
+}
+@media (max-width: 719px) and (orientation: portrait) {
+  .fitting {
+    flex-direction: column;
+  }
+  .turntable {
+    width: 100%;
+    height: auto;
+  }
+  .turntable div {
+    margin-bottom: 8px;
+  }
+  .dresser {
+    width: 100%;
+    margin: 0;
+    max-height: min(52dvh, 418px);
+    border-radius: 20px 20px 0 0;
+    padding: 12px 22px max(env(safe-area-inset-bottom), 16px);
+  }
+  .sewn-label {
+    display: none;
+  }
+  .palette-row {
+    padding: 6px 0;
+    gap: 13px;
+  }
+  .fit-actions {
+    margin-top: 10px;
+  }
+  .dresser p {
+    margin: 6px auto;
+  }
+}
+@media (max-height: 540px) {
+  .sewn-label {
+    display: none;
+  }
+  .palette-row {
+    padding: 5px 0;
+  }
+  .fit-actions {
+    margin-top: 10px;
+  }
+  .dresser p {
+    margin: 6px auto;
+  }
+}
+@media (max-width: 830px) {
+  .title-choices .guide-button {
+    font-size: 16px;
+    padding: 8px 14px;
+  }
+  .title-choices svg {
+    display: none;
+  }
+}
+
+.trinkets button {
+  display: grid;
+  place-items: center;
+  color: #ffdb8d;
+}
+.trinkets button:disabled {
+  opacity: 0.55;
+}
+@media (max-width: 719px) and (orientation: portrait) {
+  .palette-row {
+    padding: 4px 0;
+  }
+  .dresser {
+    padding-block: 9px;
+  }
+  .switch-twin button,
+  .fit-actions button {
+    min-height: 37px;
+  }
+  .dresser p {
+    font-size: 12px;
+  }
+}
+@media (max-height: 725px) and (orientation: portrait) {
+  .dresser {
+    padding-block: 5px;
+  }
+  .dresser p {
+    display: none;
+  }
+  .palette-row {
+    padding: 3px 0;
+  }
+  .palette-row button {
+    height: 32px;
+    width: 32px;
+  }
+  .palette-row span {
+    font-size: 16px;
+  }
+  .fit-actions {
+    margin-top: 5px;
+  }
+  .dresser .switch-twin button,
+  .dresser .fit-actions button {
+    min-height: 32px;
+  }
+}
+
+.turntable {
+  position: relative;
+}
+.turntable .rehearsal {
+  position: absolute;
+  top: max(14px, 3vh);
+  margin: 0;
+  color: #ffdfa1;
+}
+.rehearsal label {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.rehearsal label svg {
+  position: absolute;
+  pointer-events: none;
+  right: 5px;
+}
+.rehearsal select {
+  appearance: none;
+  font: inherit;
+  text-align: center;
+  padding: 5px 19px 5px 2px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  width: 114px;
+}
+.rehearsal option {
+  color: #142f3a;
+  background: #fff2d6;
+}
+.turntable .rehearsal button {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  padding: 0;
+}
+.turntable button:hover {
+  background: #225062;
+}
+@media (max-height: 650px), (max-width: 719px) and (orientation: portrait) {
+  .turntable .rehearsal {
+    top: 5px;
+  }
+  .turntable div {
+    padding: 2px;
+    gap: 3px;
+    font-size: 15px;
+  }
+  .turntable button,
+  .turntable .rehearsal button {
+    min-height: 32px;
+    min-width: 34px;
+  }
+  .rehearsal select {
+    width: 96px;
+  }
+}

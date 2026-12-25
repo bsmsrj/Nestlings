@@ -1,3 +1,8 @@
+import {waterside,nestWeave} from './art/waterside';
+import {garden} from './art/garden';
+import type {Hour} from './art/palette';
+import {cobbles,plaza as dressSquare} from './art/plaza';
+import {dressTown} from './town';
 import * as THREE from 'three';
 import { HabitatId, SpeciesId } from '../core/rules';
 import { createToonGradientMap, createOutlineMesh, getOutlineMaterial, enhanceAnimeToonMaterial } from './petModels';
@@ -65,11 +70,13 @@ export interface GymSpotInfo {
 }
 
 export interface BuiltWorld {
+  animate: (time:number,hour:Hour,focus:THREE.Vector3)=>void;
   worldGroup: THREE.Group;
   occlusionFadeMeshes: THREE.Mesh[];
   colliders: BoxCollider[];
   spawnPoints: SpawnPoint[];
   nestSpots: NestSpotInfo[];
+  nestEggs: THREE.Mesh[];
   gymSpot: GymSpotInfo;
   getGroundHeightAt: (x: number, z: number) => number;
   getHabitatAt: (x: number, z: number) => HabitatId;
@@ -107,8 +114,7 @@ const texGrassSoft = loadTexture('/grass_soft_v2.png');
 const texFoliage = loadTexture('/foliage_v2.png');
 texFoliage.repeat.set(2, 2);
 const texWindowGlow = loadTexture('/window_glow.png');
-const texWater = loadTexture('/water_v2.png');
-texWater.repeat.set(2, 2);
+
 const texPlazaPaving = loadTexture('/plaza_paving_v2.png');
 texPlazaPaving.repeat.set(18, 18);
 
@@ -206,15 +212,16 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
   }
 
   const matRoad = new THREE.MeshToonMaterial({
-    color: 0x353244,
+    color: 0xebefff, map:cobbles(),
     gradientMap,
     bumpMap: worldBumpTex,
     bumpScale: 0.025,
   });
+  const flagstone = cobbles();flagstone.repeat.set(8,8);
   const matSidewalk = new THREE.MeshToonMaterial({
-    map: texPlazaPaving,
+    map: flagstone,
     gradientMap,
-    color: 0xfffdf8,
+    color: 0xb3d0e3,
     bumpMap: worldBumpTex,
     bumpScale: 0.022,
   });
@@ -223,15 +230,16 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
     new THREE.MeshToonMaterial({
       map: texGrassSoft,
       gradientMap,
-      color: 0x76ab3e,
+      color: 0xa9cc8e,
       emissive: new THREE.Color(0x18300c),
       emissiveIntensity: 0.12,
     }),
     0xe2ff9c,
     0.42
   );
+  const laneStones=cobbles();laneStones.repeat.set(1.25,3.33);
   const matAlleyFloor = new THREE.MeshToonMaterial({
-    color: 0x5c4f4a,
+    map:laneStones,color:0x9a9bbd,
     gradientMap,
     bumpMap: worldBumpTex,
     bumpScale: 0.03,
@@ -276,8 +284,6 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
     0xffd599,
     0.32
   );
-  const matAwningRed = enhanceAnimeToonMaterial(new THREE.MeshToonMaterial({ color: 0xc84f2c, gradientMap }), 0xffdfaa, 0.38);
-  const matAwningCream = enhanceAnimeToonMaterial(new THREE.MeshToonMaterial({ color: 0xfff5de, gradientMap }), 0xffdfaa, 0.34);
   const matWindowGlow = new THREE.MeshBasicMaterial({ color: 0xffe49e });
   const matLampBulb = new THREE.MeshBasicMaterial({ color: 0xffecaa });
   const matMetal = enhanceAnimeToonMaterial(new THREE.MeshToonMaterial({ color: 0x424d5e, gradientMap }), 0xdbeafe, 0.38);
@@ -286,40 +292,6 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
     0xffe4b5,
     0.28
   );
-  const matWater = enhanceAnimeToonMaterial(
-    new THREE.MeshToonMaterial({
-      map: texWater,
-      gradientMap,
-      color: 0xdbf4ff,
-      emissive: new THREE.Color(0x186485),
-      emissiveIntensity: 0.36,
-    }),
-    0xbaf2ff,
-    0.64
-  );
-
-  // Winding Dirt Path & Visible Ruts
-  const matDirtPath = enhanceAnimeToonMaterial(
-    new THREE.MeshToonMaterial({
-      color: 0x9a6b40, // Rich warm sienna dirt
-      gradientMap,
-      bumpMap: worldBumpTex,
-      bumpScale: 0.028,
-    }),
-    0xf5d398,
-    0.32
-  );
-  const matDirtRut = enhanceAnimeToonMaterial(
-    new THREE.MeshToonMaterial({
-      color: 0x6e4726, // Darker recessed wagon/foot ruts
-      gradientMap,
-      bumpMap: worldBumpTex,
-      bumpScale: 0.032,
-    }),
-    0xdeb27e,
-    0.26
-  );
-
   // Mossy Rock Materials
   const matGraniteRock = enhanceAnimeToonMaterial(
     new THREE.MeshToonMaterial({
@@ -340,31 +312,6 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
     }),
     0xa3e635,
     0.44
-  );
-
-  // White-water accents along the stream banks
-  const matWhiteWater = new THREE.MeshToonMaterial({
-    color: 0xffffff,
-    gradientMap,
-    transparent: true,
-    opacity: 0.88,
-    emissive: new THREE.Color(0xbfe8ff),
-    emissiveIntensity: 0.50,
-  });
-
-  // Wildflower petals & grass blade sprigs
-  const matFlowerYellow = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap });
-  const matFlowerLavender = new THREE.MeshToonMaterial({ color: 0xa78bfa, gradientMap });
-  const matFlowerWhite = new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap });
-  const matFlowerCoral = new THREE.MeshToonMaterial({ color: 0xf87171, gradientMap });
-  const matGrassBlade = enhanceAnimeToonMaterial(
-    new THREE.MeshToonMaterial({
-      color: 0x68a518,
-      gradientMap,
-      side: THREE.DoubleSide,
-    }),
-    0xbef264,
-    0.40
   );
 
   // Cel-shaded textured materials with hand-painted maps + anime rim light
@@ -394,7 +341,7 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
     new THREE.MeshToonMaterial({
       map: texFoliage,
       gradientMap,
-      color: 0x8cc97b,
+      color: 0x61bbab,
       emissive: new THREE.Color(0x1f3d18),
       emissiveIntensity: 0.12,
     }),
@@ -405,7 +352,7 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
     new THREE.MeshToonMaterial({
       map: texFoliage,
       gradientMap,
-      color: 0xa8de90,
+      color: 0x9bd590,
       emissive: new THREE.Color(0x284d1e),
       emissiveIntensity: 0.14,
     }),
@@ -445,18 +392,7 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
   streetRoad.receiveShadow = true;
   worldGroup.add(streetRoad);
 
-  // Crosswalk stripes (original central crossing + west crossing)
-  const stripeMat = new THREE.MeshBasicMaterial({ color: 0xe5e7eb });
-  for (let i = -3; i <= 3; i++) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.15, 2.8), stripeMat);
-    stripe.position.set(i * 1.4, 0.06, 11.5);
-    worldGroup.add(stripe);
-  }
-  for (let i = -2; i <= 2; i++) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.15, 2.8), stripeMat);
-    stripe.position.set(-21.0 + i * 1.4, 0.06, 11.5);
-    worldGroup.add(stripe);
-  }
+  dressTown(worldGroup);
 
   // 3. PARK QUARTER (Original Park Corner: X in [3..21], Z in [-18..6])
   const parkLawnGeo = applyBoxUVs(new THREE.BoxGeometry(19, 0.18, 25), 19, 0.18, 25, 0.35);
@@ -495,92 +431,6 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
     worldGroup.add(stone);
   });
 
-  // 3a. Tranquil Park Pond with Natural Organic Shoreline & Feathered Water Edge
-  // (Eliminated hard terracotta rim; replaced with organic mossy river stones, gravel, and feathered alpha blend)
-  const pondFeatherTex = (() => {
-    if (typeof document === 'undefined') return null;
-    const cv = document.createElement('canvas');
-    cv.width = 128;
-    cv.height = 128;
-    const ctx = cv.getContext('2d');
-    if (ctx) {
-      const grad = ctx.createRadialGradient(64, 64, 38, 64, 64, 63);
-      grad.addColorStop(0.0, 'rgba(219, 244, 255, 0.98)');
-      grad.addColorStop(0.65, 'rgba(255, 255, 255, 0.82)');
-      grad.addColorStop(0.85, 'rgba(255, 255, 255, 0.40)');
-      grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 128, 128);
-    }
-    const t = new THREE.CanvasTexture(cv);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  })();
-
-  const matPondFeather = new THREE.MeshBasicMaterial({
-    map: pondFeatherTex ?? undefined,
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.88,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-
-  // Base aquatic pond surface
-  const pondWater = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 0.22, 32), matWater);
-  pondWater.position.set(15.2, 0.125, -11.0);
-  worldGroup.add(pondWater);
-
-  // Soft feathered alpha shoreline disc that bleeds gently into the surrounding grassy bank
-  const pondFeatherDisc = new THREE.Mesh(new THREE.PlaneGeometry(6.9, 6.9), matPondFeather);
-  pondFeatherDisc.rotation.x = -Math.PI / 2;
-  pondFeatherDisc.position.set(15.2, 0.134, -11.0);
-  worldGroup.add(pondFeatherDisc);
-
-  // White-water froth contour ring along the inner bank
-  const pondFoamRing = new THREE.Mesh(
-    new THREE.RingGeometry(2.98, 3.22, 32),
-    matWhiteWater
-  );
-  pondFoamRing.rotation.x = -Math.PI / 2;
-  pondFoamRing.position.set(15.2, 0.136, -11.0);
-  worldGroup.add(pondFoamRing);
-
-  // Natural Organic Shoreline: ring of 22 irregular mossy river boulders & smooth pebbles
-  for (let i = 0; i < 22; i++) {
-    const angle = (i / 22) * Math.PI * 2 + (i % 3) * 0.08;
-    const dist = 3.25 + ((i * 7) % 5) * 0.08;
-    const px = 15.2 + Math.cos(angle) * dist;
-    const pz = -11.0 + Math.sin(angle) * dist;
-    const r = 0.26 + ((i * 11) % 4) * 0.09;
-
-    const rockGroup = new THREE.Group();
-    rockGroup.position.set(px, 0.12, pz);
-
-    const bGeo = roughen(new THREE.DodecahedronGeometry(r, 1), 0.16, i * 1.9 + 5.1);
-    const bMesh = new THREE.Mesh(bGeo, matGraniteRock);
-    bMesh.position.y = r * 0.42;
-    bMesh.scale.set(1.15, 0.72, 1.15);
-    bMesh.castShadow = true;
-    bMesh.receiveShadow = true;
-    outlineEnv(bMesh, 0.018, buildingOutlineMat);
-    rockGroup.add(bMesh);
-
-    if (i % 2 === 0) {
-      const mGeo = roughen(
-        new THREE.SphereGeometry(r * 0.88, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.48),
-        0.12,
-        i * 2.3 + 9.4
-      );
-      const mMesh = new THREE.Mesh(mGeo, matMossCap);
-      mMesh.position.y = r * 0.52;
-      mMesh.scale.set(1.1, 0.7, 1.1);
-      rockGroup.add(mMesh);
-    }
-    worldGroup.add(rockGroup);
-  }
-
-  // 3b. Natural Winding Stream with Feathered Banks & White-Water Accents (connecting to pond)
   const streamWaypoints = [
     { x: 15.2, z: -11.0 },
     { x: 16.0, z: -7.5 },
@@ -589,162 +439,21 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
     { x: 18.2, z: 6.0 },
   ];
 
-  for (let i = 0; i < streamWaypoints.length - 1; i++) {
-    const p1 = streamWaypoints[i];
-    const p2 = streamWaypoints[i + 1];
-    const dx = p2.x - p1.x;
-    const dz = p2.z - p1.z;
-    const segLen = Math.hypot(dx, dz);
-    const angle = Math.atan2(dx, dz);
-    const midX = (p1.x + p2.x) * 0.5;
-    const midZ = (p1.z + p2.z) * 0.5;
-
-    // Recessed natural riverbed
-    const riverbed = new THREE.Mesh(
-      new THREE.BoxGeometry(2.7, 0.12, segLen + 0.4),
-      matGraniteRock
-    );
-    riverbed.position.set(midX, 0.08, midZ);
-    riverbed.rotation.y = angle;
-    riverbed.receiveShadow = true;
-    worldGroup.add(riverbed);
-
-    // Stream water ribbon
-    const streamSurface = new THREE.Mesh(
-      new THREE.BoxGeometry(2.3, 0.08, segLen + 0.3),
-      matWater
-    );
-    streamSurface.position.set(midX, 0.125, midZ);
-    streamSurface.rotation.y = angle;
-    worldGroup.add(streamSurface);
-
-    // White-water froth ribbons along both stream banks
-    for (const bankOffset of [-1.08, 1.08]) {
-      const foamBank = new THREE.Mesh(
-        new THREE.BoxGeometry(0.34, 0.02, segLen * 0.88),
-        matWhiteWater
-      );
-      foamBank.position.set(
-        midX + Math.cos(angle) * bankOffset,
-        0.132,
-        midZ - Math.sin(angle) * bankOffset
-      );
-      foamBank.rotation.y = angle;
-      worldGroup.add(foamBank);
-    }
-
-    // White-water ripple wake oval in center of stream
-    const ripple = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.38, 0.46, 0.015, 12),
-      matWhiteWater
-    );
-    ripple.position.set(midX, 0.13, midZ);
-    worldGroup.add(ripple);
-
-    // Natural pebble clusters along the stream bank
-    for (let pb = -1; pb <= 1; pb += 2) {
-      const pBank = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(0.18, 0),
-        matStone
-      );
-      pBank.scale.set(1.2, 0.55, 1.2);
-      pBank.position.set(
-        midX + Math.cos(angle) * (pb * 1.35),
-        0.14,
-        midZ - Math.sin(angle) * (pb * 1.35)
-      );
-      pBank.receiveShadow = true;
-      worldGroup.add(pBank);
-    }
-  }
-
-  // Stepping stone ford crossing the natural stream at (17.0, 1.5)
-  // Decorated with white-water foamy eddy rings around each stone
-  const streamFordStones = [
-    { x: 15.8, z: 1.5 },
-    { x: 16.8, z: 1.5 },
-    { x: 17.8, z: 1.5 },
-  ];
-  streamFordStones.forEach((sc) => {
-    // Stepping stone
-    const stone = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.52, 0.08, 10), matStone);
-    stone.position.set(sc.x, 0.16, sc.z);
-    stone.receiveShadow = true;
-    outlineEnv(stone, 0.015, buildingOutlineMat);
-    worldGroup.add(stone);
-
-    // White-water eddy ring around stepping stone
-    const eddyRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.50, 0.78, 16),
-      matWhiteWater
-    );
-    eddyRing.rotation.x = -Math.PI / 2;
-    eddyRing.position.set(sc.x, 0.132, sc.z);
-    worldGroup.add(eddyRing);
-  });
-
-  // 3c. Winding Dirt Path with Visible Travel Ruts (connecting sidewalk to park & south meadow)
   const pathWaypoints = [
     { x: 3.8, z: 0.0 },
     { x: 6.2, z: 1.6 },
     { x: 9.0, z: 3.0 },
     { x: 12.2, z: 3.8 },
-    { x: 15.0, z: 3.6 },
-    { x: 18.2, z: 4.8 },
-    { x: 19.8, z: 8.5 },
-    { x: 20.4, z: 13.0 },
+    { x: 14.4, z: 1.65 },
+    { x: 16.8, z: 1.5 },
+    { x: 19.2, z: 1.66 },
+    { x: 20.2, z: 7.0 },
+    { x: 20.4, z: 12.5 },
     { x: 21.6, z: 17.5 },
     { x: 23.2, z: 22.0 },
   ];
 
-  for (let i = 0; i < pathWaypoints.length - 1; i++) {
-    const p1 = pathWaypoints[i];
-    const p2 = pathWaypoints[i + 1];
-    const dx = p2.x - p1.x;
-    const dz = p2.z - p1.z;
-    const segLen = Math.hypot(dx, dz);
-    const angle = Math.atan2(dx, dz);
-    const midX = (p1.x + p2.x) * 0.5;
-    const midZ = (p1.z + p2.z) * 0.5;
-
-    // Main warm sienna dirt path slab
-    const pathSlab = new THREE.Mesh(
-      new THREE.BoxGeometry(2.3, 0.06, segLen + 0.35),
-      matDirtPath
-    );
-    pathSlab.position.set(midX, 0.10, midZ);
-    pathSlab.rotation.y = angle;
-    pathSlab.receiveShadow = true;
-    worldGroup.add(pathSlab);
-
-    // Twin visible parallel ruts (subtly recessed darker tracks)
-    for (const offset of [-0.55, 0.55]) {
-      const rut = new THREE.Mesh(
-        new THREE.BoxGeometry(0.28, 0.03, segLen + 0.36),
-        matDirtRut
-      );
-      const perpX = Math.cos(angle) * offset;
-      const perpZ = -Math.sin(angle) * offset;
-      rut.position.set(midX + perpX, 0.115, midZ + perpZ);
-      rut.rotation.y = angle;
-      rut.receiveShadow = true;
-      worldGroup.add(rut);
-    }
-
-    // Border pebbles along the path edges
-    const pebbleSide = i % 2 === 0 ? 1.25 : -1.25;
-    const pebble = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.12, 0.15, 0.05, 8),
-      matStone
-    );
-    pebble.position.set(
-      midX + Math.cos(angle) * pebbleSide,
-      0.12,
-      midZ - Math.sin(angle) * pebbleSide
-    );
-    pebble.receiveShadow = true;
-    worldGroup.add(pebble);
-  }
+  const updateWater = waterside(worldGroup,streamWaypoints,pathWaypoints);
 
   // 3d. Mossy Rocks (Irregular boulders with moss caps & ink outlines along banks & paths)
   const mossyRockCoords = [
@@ -821,36 +530,6 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
     { x: 12.5, z: 25.5, s: 1.10, seed: 20.3 },
   ];
 
-  foliageClumpCoords.forEach((fc) => {
-    const clump = new THREE.Group();
-    clump.position.set(fc.x, 0.15, fc.z);
-    clump.scale.setScalar(fc.s);
-
-    const subSpheres = [
-      { x: 0, y: 0.45, z: 0, r: 0.65, mat: foliageMat1 },
-      { x: 0.35, y: 0.40, z: 0.25, r: 0.52, mat: foliageMat2 },
-      { x: -0.32, y: 0.38, z: -0.22, r: 0.48, mat: foliageMat1 },
-      { x: 0.15, y: 0.65, z: -0.15, r: 0.42, mat: foliageMat2 },
-    ];
-
-    subSpheres.forEach((sp, idx) => {
-      const geo = roughen(
-        new THREE.SphereGeometry(sp.r, 14, 12),
-        0.16,
-        fc.seed + idx * 1.7
-      );
-      const mesh = new THREE.Mesh(geo, sp.mat);
-      mesh.position.set(sp.x, sp.y, sp.z);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      outlineEnv(mesh, 0.024, buildingOutlineMat);
-      registerOcclusionFade(mesh);
-      clump.add(mesh);
-    });
-
-    worldGroup.add(clump);
-  });
-
   // 3f. High-Density Ground Detail: Instanced Grass Tufts, River Pebbles & Wildflowers
   // (Fixes grazing angle reads with dense 3D tufts and natural clutter along path and water)
   const dummyMatrix = new THREE.Matrix4();
@@ -873,92 +552,6 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
     if (x >= 4.5 && x <= 29.5 && z >= 13.0 && z <= 26.5) return true;
     return false;
   };
-
-  // 1. Instanced Grass Blade Tufts (480 instances)
-  const tuftPlane1 = new THREE.PlaneGeometry(0.36, 0.34);
-  tuftPlane1.translate(0, 0.17, 0);
-  const tuftPlane2 = tuftPlane1.clone().rotateY(Math.PI / 2);
-  // Merge into a 4-triangle cross tuft
-  const tuftGeo = tuftPlane1; // Keep clean plane, instanced mesh handles multi-instances
-  const grassTuftCount = 480;
-  const instancedGrass = new THREE.InstancedMesh(tuftGeo, matGrassBlade, grassTuftCount);
-  instancedGrass.receiveShadow = true;
-
-  let grassIdx = 0;
-  // Dense grass along path borders
-  for (let i = 0; i < pathWaypoints.length - 1; i++) {
-    const p1 = pathWaypoints[i];
-    const p2 = pathWaypoints[i + 1];
-    for (let step = 0; step < 16; step++) {
-      if (grassIdx >= grassTuftCount) break;
-      const t = step / 16;
-      const mx = p1.x + (p2.x - p1.x) * t;
-      const mz = p1.z + (p2.z - p1.z) * t;
-      const angle = Math.atan2(p2.x - p1.x, p2.z - p1.z);
-      const side = (step % 2 === 0 ? 1 : -1) * (1.15 + ((step * 7) % 6) * 0.22);
-      const px = mx + Math.cos(angle) * side;
-      const pz = mz - Math.sin(angle) * side;
-      if (isLawnGrass(px, pz)) {
-        dummyPos.set(px, 0.17, pz);
-        dummyEuler.set((Math.random() - 0.5) * 0.2, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.2);
-        dummyQuat.setFromEuler(dummyEuler);
-        const s = 0.85 + Math.random() * 0.45;
-        dummyScale.set(s, s * 1.1, s);
-        dummyMatrix.compose(dummyPos, dummyQuat, dummyScale);
-        instancedGrass.setMatrixAt(grassIdx++, dummyMatrix);
-      }
-    }
-  }
-
-  // Dense grass along stream banks & pond shoreline
-  for (let i = 0; i < streamWaypoints.length - 1; i++) {
-    const p1 = streamWaypoints[i];
-    const p2 = streamWaypoints[i + 1];
-    for (let step = 0; step < 12; step++) {
-      if (grassIdx >= grassTuftCount) break;
-      const t = step / 12;
-      const mx = p1.x + (p2.x - p1.x) * t;
-      const mz = p1.z + (p2.z - p1.z) * t;
-      const angle = Math.atan2(p2.x - p1.x, p2.z - p1.z);
-      const side = (step % 2 === 0 ? 1 : -1) * (1.25 + ((step * 5) % 4) * 0.24);
-      const px = mx + Math.cos(angle) * side;
-      const pz = mz - Math.sin(angle) * side;
-      if (isLawnGrass(px, pz)) {
-        dummyPos.set(px, 0.17, pz);
-        dummyEuler.set(0, Math.random() * Math.PI * 2, 0);
-        dummyQuat.setFromEuler(dummyEuler);
-        const s = 0.9 + Math.random() * 0.4;
-        dummyScale.set(s, s * 1.15, s);
-        dummyMatrix.compose(dummyPos, dummyQuat, dummyScale);
-        instancedGrass.setMatrixAt(grassIdx++, dummyMatrix);
-      }
-    }
-  }
-
-  // Fill remaining grass tufts across open meadow & park lawns
-  const grassSeeds = [
-    { x: 5, z: -15, w: 14, d: 18 },
-    { x: 21, z: -15, w: 8, d: 20 },
-    { x: 5, z: 14, w: 24, d: 11 },
-  ];
-  let seedIdx = 0;
-  while (grassIdx < grassTuftCount && seedIdx < 800) {
-    seedIdx++;
-    const zone = grassSeeds[seedIdx % grassSeeds.length];
-    const px = zone.x + Math.random() * zone.w;
-    const pz = zone.z + Math.random() * zone.d;
-    if (isLawnGrass(px, pz)) {
-      dummyPos.set(px, 0.17, pz);
-      dummyEuler.set(0, Math.random() * Math.PI * 2, 0);
-      dummyQuat.setFromEuler(dummyEuler);
-      const s = 0.8 + Math.random() * 0.5;
-      dummyScale.set(s, s * 1.05, s);
-      dummyMatrix.compose(dummyPos, dummyQuat, dummyScale);
-      instancedGrass.setMatrixAt(grassIdx++, dummyMatrix);
-    }
-  }
-  instancedGrass.instanceMatrix.needsUpdate = true;
-  worldGroup.add(instancedGrass);
 
   // 2. Instanced Smooth River Pebbles (140 instances)
   const pebbleGeo = new THREE.DodecahedronGeometry(0.12, 0);
@@ -1003,85 +596,6 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
   instancedPebbles.instanceMatrix.needsUpdate = true;
   worldGroup.add(instancedPebbles);
 
-  // 3. Instanced Wildflowers in 4 Anime Palette Colors (200 instances total)
-  const flowerGeo = new THREE.CylinderGeometry(0.075, 0.06, 0.02, 6);
-  const flowerMats = [matFlowerYellow, matFlowerLavender, matFlowerWhite, matFlowerCoral];
-  const flowersPerColor = 50;
-  flowerMats.forEach((fMat, colorIdx) => {
-    const instancedFlowers = new THREE.InstancedMesh(flowerGeo, fMat, flowersPerColor);
-    let fIdx = 0;
-    while (fIdx < flowersPerColor) {
-      const zone = grassSeeds[(fIdx + colorIdx) % grassSeeds.length];
-      const px = zone.x + Math.random() * zone.w;
-      const pz = zone.z + Math.random() * zone.d;
-      if (isLawnGrass(px, pz)) {
-        dummyPos.set(px, 0.18 + Math.random() * 0.04, pz);
-        dummyEuler.set(0.12 * (Math.random() - 0.5), Math.random() * Math.PI * 2, 0.12 * (Math.random() - 0.5));
-        dummyQuat.setFromEuler(dummyEuler);
-        const s = 0.85 + Math.random() * 0.45;
-        dummyScale.set(s, s, s);
-        dummyMatrix.compose(dummyPos, dummyQuat, dummyScale);
-        instancedFlowers.setMatrixAt(fIdx++, dummyMatrix);
-      }
-    }
-    instancedFlowers.instanceMatrix.needsUpdate = true;
-    worldGroup.add(instancedFlowers);
-  });
-
-  // Clustered Accent Wildflower Beds (Hand-placed hero flower groupings)
-  const wildflowerMats = [matFlowerYellow, matFlowerLavender, matFlowerWhite, matFlowerCoral];
-  const wildflowerCoords = [
-    { x: 5.5, z: 1.2, count: 5 },
-    { x: 8.5, z: 4.8, count: 6 },
-    { x: 11.5, z: 2.2, count: 4 },
-    { x: 14.2, z: 6.2, count: 6 },
-    { x: 17.0, z: 8.8, count: 5 },
-    { x: 19.8, z: 11.2, count: 7 },
-    { x: 22.0, z: 16.5, count: 6 },
-    { x: 15.5, z: 18.0, count: 5 },
-    { x: 21.0, z: 22.5, count: 7 },
-    { x: 11.8, z: -8.0, count: 4 },
-    { x: 14.0, z: -3.5, count: 5 },
-    { x: 18.5, z: -4.5, count: 6 },
-    { x: 23.5, z: -10.0, count: 5 },
-    { x: 26.0, z: 6.5, count: 6 },
-  ];
-
-  wildflowerCoords.forEach((wc, gIdx) => {
-    const flowerGroup = new THREE.Group();
-    flowerGroup.position.set(wc.x, 0.17, wc.z);
-
-    const bladeGeo = new THREE.PlaneGeometry(0.38, 0.32);
-    bladeGeo.translate(0, 0.16, 0);
-    const blade1 = new THREE.Mesh(bladeGeo, matGrassBlade);
-    const blade2 = new THREE.Mesh(bladeGeo, matGrassBlade);
-    blade2.rotation.y = Math.PI / 2;
-    flowerGroup.add(blade1);
-    flowerGroup.add(blade2);
-
-    for (let f = 0; f < wc.count; f++) {
-      const angle = (f / wc.count) * Math.PI * 2 + (gIdx * 0.7);
-      const dist = 0.25 + (f % 3) * 0.18;
-      const fMat = wildflowerMats[(gIdx + f) % wildflowerMats.length];
-
-      const flower = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.065, 0.05, 0.02, 6),
-        fMat
-      );
-      flower.position.set(
-        Math.cos(angle) * dist,
-        0.18 + (f % 2) * 0.04,
-        Math.sin(angle) * dist
-      );
-      flower.rotation.x = 0.15;
-      flower.rotation.z = (f % 2 === 0 ? 1 : -1) * 0.12;
-      flowerGroup.add(flower);
-    }
-    worldGroup.add(flowerGroup);
-  });
-
-  // Stylised Multi-Part Trees in Park Quarter (Original 5 + 5 in expanded areas)
-
   const treeCoords = [
     { x: 6.5, z: -14.5, scale: 1.15 },
     { x: 17.5, z: -15.0, scale: 1.25 },
@@ -1097,56 +611,6 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
   ];
 
   treeCoords.forEach((tc) => {
-    const tree = new THREE.Group();
-    tree.position.set(tc.x, 0.15, tc.z);
-    tree.scale.setScalar(tc.scale);
-
-    // Per-tree tint jitter so repeated trees do not read as one stamp
-    const tintSeed = (Math.abs(tc.x * 7.13 + tc.z * 3.71) % 1) - 0.5;
-    const treeFoliage1 = foliageMat1.clone();
-    treeFoliage1.color = foliageMat1.color.clone().offsetHSL(0, 0, tintSeed * 0.09);
-    const treeFoliage2 = foliageMat2.clone();
-    treeFoliage2.color = foliageMat2.color.clone().offsetHSL(0, 0, -tintSeed * 0.09);
-
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.55, 2.2, 12), matWood);
-    trunk.position.y = 1.1;
-    trunk.castShadow = true;
-    trunk.receiveShadow = true;
-    outlineEnv(trunk, 0.02, buildingOutlineMat);
-    tree.add(trunk);
-
-    const canopy1 = new THREE.Mesh(roughen(new THREE.SphereGeometry(1.65, 20, 18), 0.13, tc.x * 0.7 + tc.z), treeFoliage1);
-    canopy1.scale.set(1.18, 0.72, 1.1);
-    canopy1.position.set(0, 2.42, 0);
-    canopy1.castShadow = true;
-    outlineEnv(canopy1, 0.02, buildingOutlineMat);
-    registerOcclusionFade(canopy1);
-    tree.add(canopy1);
-
-    const canopy2 = new THREE.Mesh(roughen(new THREE.SphereGeometry(1.25, 18, 16), 0.15, tc.x * 1.3 - tc.z), treeFoliage2);
-    canopy2.scale.set(0.95, 0.8, 0.95);
-    canopy2.position.set(0.62, 3.5, 0.28);
-    canopy2.castShadow = true;
-    outlineEnv(canopy2, 0.02, buildingOutlineMat);
-    registerOcclusionFade(canopy2);
-    tree.add(canopy2);
-
-    const canopy3 = new THREE.Mesh(roughen(new THREE.SphereGeometry(1.0, 16, 14), 0.16, tc.z * 1.9 + 4.2), treeFoliage2);
-    canopy3.scale.set(0.9, 0.85, 0.9);
-    canopy3.position.set(-0.62, 3.0, -0.42);
-    canopy3.castShadow = true;
-    outlineEnv(canopy3, 0.02, buildingOutlineMat);
-    registerOcclusionFade(canopy3);
-    tree.add(canopy3);
-
-    const canopy4 = new THREE.Mesh(roughen(new THREE.SphereGeometry(0.7, 14, 12), 0.17, tc.x * 2.3 + 9.7), treeFoliage1);
-    canopy4.position.set(0.12, 3.95, -0.12);
-    canopy4.castShadow = true;
-    outlineEnv(canopy4, 0.02, buildingOutlineMat);
-    registerOcclusionFade(canopy4);
-    tree.add(canopy4);
-
-    worldGroup.add(tree);
     colliders.push({
       minX: tc.x - 0.65,
       maxX: tc.x + 0.65,
@@ -1213,6 +677,7 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
   const matTwigNest = new THREE.MeshToonMaterial({ color: 0x7a4e2e, gradientMap });
   const matMossBedding = new THREE.MeshToonMaterial({ color: 0x568a3d, gradientMap });
   const matNestGlowRing = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.35 });
+  const nestEggs: THREE.Mesh[] = [];
   const matNestBeacon = new THREE.MeshBasicMaterial({ color: 0xfef08a });
 
   const nestSpotPositions = [
@@ -1246,11 +711,7 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
     bedding.position.y = 0.22;
     nestGroup.add(bedding);
 
-    // Floating warm glow beacon indicator above nest
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), matNestBeacon);
-    beacon.position.y = 0.85;
-    nestGroup.add(beacon);
-
+    nestEggs.push(nestWeave(nestGroup));
     worldGroup.add(nestGroup);
 
     nestSpots.push({
@@ -1377,11 +838,6 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
   };
 
   // 3c. STARTING AREA & NESTGYM PAINTERLY TOON DRESSING (Visual-only, zero extra collision overhead)
-  const matGrassTuft = new THREE.MeshToonMaterial({ color: 0x76a848, gradientMap });
-  const matFlowerPetalYellow = new THREE.MeshToonMaterial({ color: 0xfde047, gradientMap });
-  const matFlowerPetalBlue = new THREE.MeshToonMaterial({ color: 0x93c5fd, gradientMap });
-  const matFlowerPetalPink = new THREE.MeshToonMaterial({ color: 0xf472b6, gradientMap });
-  const matFlowerCore = new THREE.MeshBasicMaterial({ color: 0xffedd5 });
   const matStepStone = new THREE.MeshToonMaterial({ color: 0xcdbbaa, gradientMap });
 
   // 1. Warm curved stepping stone path connecting Sidewalk Plaza to NestGym entrance
@@ -1402,103 +858,7 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
     worldGroup.add(stone);
   });
 
-  // 2. Stylized painterly grass tufts (3-blade fanned clumps)
-  const grassTuftGeo = new THREE.ConeGeometry(0.065, 0.32, 6);
-  const grassTuftCoords = [
-    // Sidewalk-to-Park soft border (in player view when spawning at (0, 12))
-    { x: 2.7, z: 6.0, rot: 0.4 },
-    { x: 2.9, z: 4.2, rot: -0.2 },
-    { x: 2.6, z: 2.4, rot: 0.1 },
-    { x: 2.8, z: 0.5, rot: 0.6 },
-    { x: 2.7, z: -1.5, rot: -0.3 },
-    { x: 2.9, z: -3.5, rot: 0.2 },
-    { x: 3.4, z: -5.5, rot: -0.5 },
-    // Near the NestGym plinth corners
-    { x: 3.5, z: -6.0, rot: 0.3 },
-    { x: 8.5, z: -6.0, rot: -0.4 },
-    { x: 3.5, z: -11.0, rot: 0.8 },
-    { x: 8.5, z: -11.0, rot: -0.2 },
-    // Along South Meadow near street edge
-    { x: 4.5, z: 12.8, rot: 0.1 },
-    { x: 7.2, z: 12.8, rot: -0.3 },
-    { x: 10.0, z: 12.8, rot: 0.4 },
-    { x: 13.5, z: 12.8, rot: -0.1 },
-    // Around Nest spots
-    { x: 7.6, z: -0.8, rot: 0.2 },
-    { x: 9.6, z: -1.4, rot: -0.4 },
-    { x: 11.2, z: -0.8, rot: 0.5 },
-    { x: 13.0, z: -1.4, rot: -0.2 },
-  ];
-  grassTuftCoords.forEach((tc) => {
-    const tuft = new THREE.Group();
-    tuft.position.set(tc.x, 0.17, tc.z);
-    tuft.rotation.y = tc.rot;
-
-    for (let b = -1; b <= 1; b++) {
-      const blade = new THREE.Mesh(grassTuftGeo, matGrassTuft);
-      blade.position.set(b * 0.05, 0.14, 0);
-      blade.rotation.z = b * 0.28;
-      blade.scale.set(0.9, 1.0 - Math.abs(b) * 0.15, 0.6);
-      blade.castShadow = true;
-      outlineEnv(blade, 0.03, buildingOutlineMat);
-      tuft.add(blade);
-    }
-    worldGroup.add(tuft);
-  });
-
-  // 3. Delicate anime wildflower clusters
-  const flowerPetalGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.02, 5);
-  const flowerCoreGeo = new THREE.SphereGeometry(0.038, 8, 8);
-  const flowerClusters = [
-    { x: 3.4, z: 2.6, mat: matFlowerPetalYellow },
-    { x: 4.6, z: 0.9, mat: matFlowerPetalBlue },
-    { x: 5.3, z: -2.2, mat: matFlowerPetalPink },
-    { x: 4.2, z: -5.8, mat: matFlowerPetalYellow },
-    { x: 7.8, z: -5.8, mat: matFlowerPetalBlue },
-    { x: 8.2, z: -2.0, mat: matFlowerPetalPink },
-    { x: 11.4, z: -2.0, mat: matFlowerPetalYellow },
-    { x: 5.2, z: 13.6, mat: matFlowerPetalBlue },
-    { x: 8.5, z: 13.6, mat: matFlowerPetalPink },
-  ];
-  flowerClusters.forEach((fc) => {
-    const cluster = new THREE.Group();
-    cluster.position.set(fc.x, 0.18, fc.z);
-    for (let f = 0; f < 3; f++) {
-      const ang = (f / 3) * Math.PI * 2;
-      const dist = 0.14;
-      const petal = new THREE.Mesh(flowerPetalGeo, fc.mat);
-      petal.position.set(Math.cos(ang) * dist, 0.01, Math.sin(ang) * dist);
-      petal.rotation.y = ang + 0.3;
-      cluster.add(petal);
-
-      const core = new THREE.Mesh(flowerCoreGeo, matFlowerCore);
-      core.position.set(Math.cos(ang) * dist, 0.03, Math.sin(ang) * dist);
-      cluster.add(core);
-    }
-    worldGroup.add(cluster);
-  });
-
-  // 4. Pair of charming rounded ornamental park shrubs at the park gate
-  const shrubConfigs = [
-    { x: 3.6, z: 4.6, s: 0.65 },
-    { x: 8.6, z: -5.0, s: 0.72 },
-  ];
-  shrubConfigs.forEach((sc) => {
-    const shrub = new THREE.Mesh(roughen(new THREE.DodecahedronGeometry(sc.s, 2), 0.09, sc.x + sc.z), foliageMat2);
-    shrub.position.set(sc.x, 0.17 + sc.s * 0.75, sc.z);
-    shrub.scale.set(1.1, 0.85, 1.05);
-    shrub.castShadow = true;
-    shrub.receiveShadow = true;
-    outlineEnv(shrub, 0.025, buildingOutlineMat);
-    worldGroup.add(shrub);
-    const shrubB = new THREE.Mesh(roughen(new THREE.DodecahedronGeometry(sc.s * 0.62, 2), 0.1, sc.x - sc.z + 2.2), foliageMat1);
-    shrubB.position.set(sc.x + sc.s * 0.72, 0.15 + sc.s * 0.48, sc.z + sc.s * 0.38);
-    shrubB.scale.set(1.05, 0.8, 1.0);
-    shrubB.castShadow = true;
-    shrubB.receiveShadow = true;
-    outlineEnv(shrubB, 0.025, buildingOutlineMat);
-    worldGroup.add(shrubB);
-  });
+  const updateGarden=garden(worldGroup,treeCoords,foliageClumpCoords,isLawnGrass,streamWaypoints,pathWaypoints);
 
   // 4. CITY BUILDINGS, ROOFTOP & BRICK ALLEYWAYS
   // Building A: Low Accessible Sunset Rooftop Pavilion (X in [-6..1], Z in [-15..-6], Height = 2.6m)
@@ -1875,29 +1235,6 @@ export function buildCityBlockWorld(scene: THREE.Scene): BuiltWorld {
   }
 
   worldGroup.add(rooftopGroup);
-
-  // Charming Striped Storefront Awning in the Spawn Area (facing South into plaza)
-  const awningGroup = new THREE.Group();
-  awningGroup.position.set(-2.5, 2.2, -5.4);
-  awningGroup.rotation.x = 0.24;
-
-  const stripeCount = 6;
-  const stripeWidth = 3.6 / stripeCount;
-  for (let s = 0; s < stripeCount; s++) {
-    const sMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(stripeWidth, 0.08, 1.3),
-      s % 2 === 0 ? matAwningRed : matAwningCream
-    );
-    sMesh.position.set(-1.8 + (s + 0.5) * stripeWidth, 0, 0);
-    sMesh.castShadow = true;
-    awningGroup.add(sMesh);
-  }
-  // Awning scalloped front fringe
-  const fringe = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.16, 0.04), matAwningRed);
-  fringe.position.set(0, -0.06, 0.65);
-  awningGroup.add(fringe);
-
-  worldGroup.add(awningGroup);
 
   // Entrance door under awning with window_glow.png
   const shopDoorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.1, 0.08), matWood);
@@ -2300,7 +1637,7 @@ worldGroup.add(northNCAtticCap);
     arm.position.set(0.35, 3.5, 0);
     lamp.add(arm);
 
-    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 14), matLampBulb);
+    const lantern = new THREE.Mesh(new THREE.CylinderGeometry(.254,.212,.38,6), matLampBulb);
     lantern.position.set(0.7, 3.35, 0);
     lamp.add(lantern);
 
@@ -2543,72 +1880,9 @@ worldGroup.add(northNCAtticCap);
     const crownGeo = roughen(new THREE.SphereGeometry(r, 16, 12), 0.15, i * 3.4 + 5.2);
     const crown = new THREE.Mesh(crownGeo, matMidForest);
     crown.scale.set(1.25, 0.9, 1.2);
-    crown.position.set(mx, h * 0.55, mz);
+    crown.position.set(mx, h * 0.12, mz);
     crown.castShadow = true;
     worldGroup.add(crown);
-  }
-
-  // --- 7d. DEPTH LAYER 3: Distant Mountain Forest Ridges (Radius 70-98m) ---
-  // Massive rolling forested mountain crests in atmospheric soft teal-green (heights 28m - 44m)
-  const mountainCount = 18;
-  for (let i = 0; i < mountainCount; i++) {
-    const angle = (i / mountainCount) * Math.PI * 2 + (i % 3) * 0.06;
-    const dist = 76.0 + ((i * 13) % 7) * 3.2;
-    const mx = Math.cos(angle) * dist;
-    const mz = Math.sin(angle) * dist;
-    const w = 26.0 + ((i * 7) % 5) * 5.0;
-    const h = 30.0 + ((i * 11) % 6) * 2.5;
-
-    const mountainGeo = roughen(new THREE.SphereGeometry(w * 0.5, 18, 14), 0.12, i * 4.9 + 11.7);
-    const mountain = new THREE.Mesh(mountainGeo, matDistantMountainForest);
-    mountain.scale.set(1.6, (h / (w * 0.5)) * 0.85, 1.4);
-    mountain.position.set(mx, h * 0.42, mz);
-    worldGroup.add(mountain);
-  }
-
-  // 8. Genshin / 2.5D Anime Golden-Hour Sunbeams (Volumetric Light Shafts)
-  if (typeof document !== 'undefined') {
-    const beamCanvas = document.createElement('canvas');
-    beamCanvas.width = 64;
-    beamCanvas.height = 256;
-    const bCtx = beamCanvas.getContext('2d');
-    if (bCtx) {
-      const bGrad = bCtx.createLinearGradient(0, 0, 0, 256);
-      bGrad.addColorStop(0.0, 'rgba(255, 232, 165, 0.0)');
-      bGrad.addColorStop(0.25, 'rgba(255, 224, 150, 0.16)');
-      bGrad.addColorStop(0.65, 'rgba(255, 210, 130, 0.09)');
-      bGrad.addColorStop(1.0, 'rgba(255, 195, 110, 0.0)');
-      bCtx.fillStyle = bGrad;
-      bCtx.fillRect(0, 0, 64, 256);
-    }
-    const beamTex = new THREE.CanvasTexture(beamCanvas);
-    beamTex.colorSpace = THREE.SRGBColorSpace;
-    const beamMat = new THREE.MeshBasicMaterial({
-      map: beamTex,
-      transparent: true,
-      opacity: 0.72,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      fog: false,
-    });
-    const sunBeams = [
-      { x: -3.2, y: 7.2, z: -8.8, r: 2.1, h: 11.5 },
-      { x: 9.5, y: 6.8, z: -6.5, r: 2.4, h: 12.0 },
-      { x: 15.2, y: 6.5, z: -11.0, r: 2.0, h: 11.0 },
-      { x: -1.5, y: 6.4, z: 3.5, r: 2.2, h: 11.0 },
-    ];
-    sunBeams.forEach((sb) => {
-      const beamCone = new THREE.Mesh(
-        new THREE.CylinderGeometry(sb.r * 0.45, sb.r, sb.h, 14, 1, true),
-        beamMat
-      );
-      beamCone.position.set(sb.x, sb.y, sb.z);
-      // Tilt along the golden-hour sun direction (-22, 16, 20)
-      beamCone.rotation.z = -0.38;
-      beamCone.rotation.x = 0.28;
-      worldGroup.add(beamCone);
-    });
   }
 
   // ============================================================================
@@ -2667,14 +1941,14 @@ worldGroup.add(northNCAtticCap);
     // Horizontal timber tie-beams along front & back facades
     const midBeamFront = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.14, 0.12), matTimberDark);
     midBeamFront.position.set(0, h * 0.52, d / 2 + 0.03);
-    detailGroup.add(midBeamFront);
+    if (cx !== -2.5) detailGroup.add(midBeamFront);
 
     const topBeamFront = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, 0.16, 0.14), matTimberDark);
     topBeamFront.position.set(0, h - 0.12, d / 2 + 0.04);
     detailGroup.add(topBeamFront);
 
     // Vertical timber studs on front facade
-    const studCount = Math.max(3, Math.floor(w / 2.2));
+    const studCount = cx === -2.5 ? 1 : Math.max(3, Math.floor(w / 2.2));
     for (let s = 0; s <= studCount; s++) {
       const sx = -w / 2 + (s / studCount) * w;
       const stud = new THREE.Mesh(new THREE.BoxGeometry(0.11, h - 0.2, 0.1), matTimberDark);
@@ -2752,13 +2026,13 @@ worldGroup.add(northNCAtticCap);
   // 9B. PARK & STREAM QUARTER: Sculpted 3D Stone-and-Timber Footbridge, Crystal Outcrops & Tree Root Buttresses
   // Walkable bridge railings flanking the stepping-stone crossing at (16.8, 1.5)
   const bridgeGroup = new THREE.Group();
-  bridgeGroup.position.set(16.8, 0.16, 1.5);
+  bridgeGroup.position.set(16.8, 0.203, 1.5);
 
   // Subtle cambered timber deck planks flush with the path so walking across (16.8, 1.5) feels like a 3D bridge
   for (let p = -6; p <= 6; p++) {
     const px = p * 0.34;
     const archLift = Math.cos((p / 7) * (Math.PI * 0.5)) * 0.05;
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 2.1), matWood);
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(0.331, 0.06, 2.1), matWood);
     plank.position.set(px, archLift, 0);
     plank.receiveShadow = true;
     bridgeGroup.add(plank);
@@ -2944,6 +2218,7 @@ worldGroup.add(northNCAtticCap);
     worldGroup.add(bGroup);
   });
 
+  const updateSquare=dressSquare(worldGroup,lampPositions,[...cratePositions1,...cratePositions2],barrelSpots);
   scene.add(worldGroup);
 
   /**
@@ -2963,14 +2238,11 @@ worldGroup.add(northNCAtticCap);
       const t = (-4.6 - z) / 6.6; // Smooth 0 at sidewalk z=-4.6, 1 at top landing z=-11.2
       return 0.10 + THREE.MathUtils.clamp(t, 0, 1) * 2.64;
     }
-    // Park Corner Lawn & extended park quarter (east & south meadow)
-    if (
-      (x >= 2.0 && z <= 6.5) ||
-      (x >= 4.0 && z > 6.5 && z <= 28.5) ||
-      (x >= 19.5 && z >= -28.5 && z <= 28.5)
-    ) {
-      return 0.17;
-    }
+    if (Math.abs(x - 16.8) < 2.2 && Math.abs(z - 1.5) < 1.05)
+      return .233 + .05 * Math.cos((x - 16.8) * Math.PI / 4.76);
+    if ((x >= 2 && z >= -18 && z <= 7) || (x >= 4 && z >= 12.5 && z <= 26.5)) return .17;
+    if (z >= 7.75 && z <= 15.25) return .12;
+    if (z >= -15 && ((Math.abs(x + 9) <= 3 && z <= 4) || (Math.abs(x + 21.8) <= 2.6 && z <= 3))) return .135;
     return 0.1;
   };
 
@@ -3050,36 +2322,38 @@ worldGroup.add(northNCAtticCap);
       id: 'spawn_rustle_alley_south',
       species: 'rustle',
       habitat: 'alley',
-      position: new THREE.Vector3(-9.0, 0.1, -3.5),
+      position: new THREE.Vector3(-9.0, 0.135, -3.5),
       wanderRadius: 2.3,
-      elevationY: 0.1,
+      elevationY: 0.135,
     },
     // Rustle 2: Deep in the Brick Alleyway near the wooden crates
     {
       id: 'spawn_rustle_alley_north',
       species: 'rustle',
       habitat: 'alley',
-      position: new THREE.Vector3(-8.8, 0.1, -10.8),
+      position: new THREE.Vector3(-8.8, 0.135, -10.8),
       wanderRadius: 2.2,
-      elevationY: 0.1,
+      elevationY: 0.135,
     },
     // Rustle 3: Scurrying in the new west brick alley lane
     {
       id: 'spawn_rustle_alley_west',
       species: 'rustle',
       habitat: 'alley',
-      position: new THREE.Vector3(-21.8, 0.1, -6.5),
+      position: new THREE.Vector3(-21.8, 0.135, -6.5),
       wanderRadius: 1.8,
-      elevationY: 0.1,
+      elevationY: 0.135,
     },
   ];
 
   return {
+    animate(time,hour,focus){ updateGarden(time,hour,focus);updateWater(time,hour);updateSquare(time,hour); },
     worldGroup,
     occlusionFadeMeshes,
     colliders,
     spawnPoints,
     nestSpots,
+    nestEggs,
     gymSpot,
     getGroundHeightAt,
     getHabitatAt,

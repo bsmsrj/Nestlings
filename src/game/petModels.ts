@@ -1,4 +1,6 @@
+import {royalFlourish} from './art/royal';
 import * as THREE from 'three';
+import {goldcrest, scout} from './starterRigs';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   SpeciesId,
@@ -9,10 +11,10 @@ import {
 } from '../core/rules';
 
 // Per-species world size calibration: pet heights vs the ~1.8-unit player avatar (an average
-// adult ~1.7m). Base forms read as their real-world analogs: Flicker ~30cm (rooftop pigeon),
+// adult ~1.7m). Flicker is oversized for readability at the starting camera distance.
 // Mossle ~30cm (sitting cat), Rustle ~37cm (raccoon). Evolution stages add growth on top.
 export const SPECIES_WORLD_SCALE: Record<string, number> = {
-  flicker: 0.25,
+  flicker: 0.39,
   mossle: 0.23,
   rustle: 0.27,
 };
@@ -44,13 +46,13 @@ export interface AnimatedPetRig {
 
 export interface PlayerRig {
   group: THREE.Group;
-  torso: THREE.Group;
-  head: THREE.Group;
-  leftArm: THREE.Group;
-  rightArm: THREE.Group;
-  leftLeg: THREE.Group;
-  rightLeg: THREE.Group;
-  wristRing: THREE.Mesh;
+  torso: THREE.Object3D;
+  head: THREE.Object3D;
+  leftArm: THREE.Object3D;
+  rightArm: THREE.Object3D;
+  leftLeg: THREE.Object3D;
+  rightLeg: THREE.Object3D;
+  wristRing: THREE.Object3D;
   updateAnimation: (
     elapsed: number,
     moveSpeed: number,
@@ -674,8 +676,8 @@ function createCurvedPlumeGeometry(
       const b = (i + 1) * rowStride + j;
       const c = (i + 1) * rowStride + (j + 1);
       const d = i * rowStride + (j + 1);
-      indices.push(a, b, d);
-      indices.push(b, c, d);
+      indices.push(a, d, b);
+      indices.push(b, d, c);
     }
   }
 
@@ -1384,8 +1386,13 @@ export function createPetModel(
   species: SpeciesId,
   initialEyeColour: EyeColourId = 'dark_brown',
   initialVariant: PetVariant = 'Normal',
-  initialEyeColour2?: EyeColourId
+  initialEyeColour2?: EyeColourId,
+  stage=0
 ): AnimatedPetRig {
+  if(species==='flicker' && stage===0) {
+    const rig=goldcrest(initialEyeColour,initialVariant,initialEyeColour2);
+    if(rig) return rig;
+  }
   const group = new THREE.Group();
   const bodyGroup = new THREE.Group();
   const headGroup = new THREE.Group();
@@ -2017,15 +2024,7 @@ export function createPetModel(
   royalRing.position.y = 0.12;
   royalAuraGroup.add(royalRing);
 
-  for (let i = 0; i < 8; i++) {
-    const crownSpark = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.048, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffe885 })
-    );
-    const angle = (i / 8) * Math.PI * 2;
-    crownSpark.position.set(Math.cos(angle) * 0.65, 0.4 + (i % 2) * 0.45, Math.sin(angle) * 0.65);
-    royalAuraGroup.add(crownSpark);
-  }
+  const mantle=royalFlourish(royalAuraGroup,initialEyeColour,initialEyeColour2);
   royalAuraGroup.visible = initialVariant === 'Royal';
   group.add(royalAuraGroup);
 
@@ -2041,6 +2040,7 @@ export function createPetModel(
   group.add(bodyGroup);
 
   const setEyeColour = (eyeColour: EyeColourId, eyeColour2?: EyeColourId) => {
+    mantle.colour(eyeColour,eyeColour2);
     const elId1 = EYE_TO_ELEMENT[eyeColour] || 'Dust';
     const elCfg1 = ELEMENTS_BY_ID[elId1];
     const elId2 = eyeColour2 ? (EYE_TO_ELEMENT[eyeColour2] || 'Dust') : elId1;
@@ -2175,7 +2175,7 @@ export function createPetModel(
     });
 
     if (royalAuraGroup.visible) {
-      royalAuraGroup.rotation.y = elapsed * 1.2;
+      mantle.step(elapsed);
     }
 
     moodIndicatorGroup.position.y = 1.72 + Math.sin(elapsed * 3.2) * 0.06;
@@ -2211,6 +2211,7 @@ export function createPetModel(
  * and an ornate glowing Resonance Ring gauntlet on the right wrist.
  */
 export function createPlayerModel(): PlayerRig {
+  const rig=scout(); if(rig) return rig;
   const group = new THREE.Group();
   const torso = new THREE.Group();
   const head = new THREE.Group();
@@ -2235,12 +2236,12 @@ export function createPlayerModel(): PlayerRig {
   );
   // Fantasy Explorer Coat: deep midnight-slate navy with warm sunlit rim
   const jacketMat = enhanceAnimeToonMaterial(
-    createToonMaterial('#1d2432', { roughness: 0.42 }),
+    createToonMaterial('#247e78', { roughness: 0.42 }),
     0x93b4db,
     0.44
   );
   const pauldronMat = enhanceAnimeToonMaterial(
-    createToonMaterial('#2a3346', { roughness: 0.36 }),
+    createToonMaterial('#296368', { roughness: 0.36 }),
     0xbad4f5,
     0.48
   );
@@ -2260,7 +2261,7 @@ export function createPlayerModel(): PlayerRig {
     0.32
   );
   const pantsMat = enhanceAnimeToonMaterial(
-    createToonMaterial('#171c26', { roughness: 0.55 }),
+    createToonMaterial('#384960', { roughness: 0.55 }),
     0x7e92b0,
     0.36
   );
@@ -2280,22 +2281,22 @@ export function createPlayerModel(): PlayerRig {
     0.32
   );
   const capMat = enhanceAnimeToonMaterial(
-    createToonMaterial('#1e2636', { roughness: 0.42 }),
+    createToonMaterial('#c45a32', { roughness: 0.42 }),
     0x93b4db,
     0.4
   );
   const packMat = enhanceAnimeToonMaterial(
-    createToonMaterial('#423628', { roughness: 0.5 }),
+    createToonMaterial('#b35629', { roughness: 0.5 }),
     0xc7ae8c,
     0.38
   );
   const packBedrollMat = enhanceAnimeToonMaterial(
-    createToonMaterial('#475935', { roughness: 0.48 }),
+    createToonMaterial('#edb747', { roughness: 0.48 }),
     0xb0d18a,
     0.4
   );
   const strapMat = enhanceAnimeToonMaterial(
-    createToonMaterial('#2b2118', { roughness: 0.46 }),
+    createToonMaterial('#673f2b', { roughness: 0.46 }),
     0x8c6d53,
     0.34
   );
@@ -2326,7 +2327,7 @@ export function createPlayerModel(): PlayerRig {
       depthWrite: false,
     })
   );
-  shadowMesh.position.y = 0.02;
+  shadowMesh.position.y = 0.032;
   group.add(shadowMesh);
 
   // 1. Sculpted 3D Torso & Adventurer Coat (~0.52m height, pivots around hips at y = 0.88m)

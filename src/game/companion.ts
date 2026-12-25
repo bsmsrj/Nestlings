@@ -1,3 +1,5 @@
+import {applyForm} from './formDetails';
+import {growth} from '../core/forms';
 import * as THREE from 'three';
 import { OwnedPet } from '../core/rules';
 import { AnimatedPetRig, createPetModel, SPECIES_WORLD_SCALE } from './petModels';
@@ -84,9 +86,10 @@ export function createCompanionFollower(
   scene: THREE.Scene,
   initialBondXp: number = 0
 ): CompanionInstance {
-  const rig = createPetModel(pet.species, pet.eyeColour, pet.variant, pet.eyeColour2);
+  const rig = createPetModel(pet.species, pet.eyeColour, pet.variant, pet.eyeColour2,pet.evolutionStage);
+  applyForm(rig,pet.evolutionStage,pet.gender);
   rig.group.position.copy(initialPos);
-  rig.group.scale.setScalar(0.92 * (SPECIES_WORLD_SCALE[pet.species] ?? 1)); // Companion factor on the per-species world scale
+  rig.group.scale.setScalar(growth(pet) * (SPECIES_WORLD_SCALE[pet.species] ?? 1)); // Companion factor on the per-species world scale
   scene.add(rig.group);
 
   const heartGeo = new THREE.OctahedronGeometry(0.08, 0);

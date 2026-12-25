@@ -481,7 +481,7 @@ export const OwnerHandoffModal: React.FC<OwnerHandoffModalProps> = ({
                     <span>🎯</span> Catch Difficulty Class & Startle Stage Tester
                   </h3>
                   <p className="text-xs text-slate-400 mt-1">
-                    Flicker, Mossle, and Rustle are classified as <strong className="text-amber-300">Lv1 Common</strong> with unified brisk ring speeds (~1.5s) and random sweet spots on every attempt. Select a tier below to override wild encounters and test multi-hit sweetspot chains and startle rules:
+                    Higher tiers add beats and tighten timing. Royals add one extra beat. Changes to Royal odds apply on the next spawn.
                   </p>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -493,7 +493,7 @@ export const OwnerHandoffModal: React.FC<OwnerHandoffModalProps> = ({
                         key={tier}
                         onClick={() => {
                           onSetCatchDifficultyOverride?.(tier);
-                          setStatusMessage(`[DEV TOOL] Catch Difficulty Tier set to ${cfg.label} (${cfg.minHits}–${cfg.maxHits} random sweetspot hits, ${cfg.ringSpeedMultiplier}x ring speed).`);
+                          setStatusMessage(`[DEV TOOL] Catch Difficulty Tier set to ${cfg.label} for Heartbeat Sync.`);
                         }}
                         className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                           isActive
@@ -503,7 +503,7 @@ export const OwnerHandoffModal: React.FC<OwnerHandoffModalProps> = ({
                       >
                         <div className="text-xs">{cfg.label}</div>
                         <div className={`text-[10px] font-mono mt-0.5 ${isActive ? 'text-slate-900' : 'text-amber-300/80'}`}>
-                          {cfg.minHits}–{cfg.maxHits} hits · {Math.round(cfg.sweetSpotWindowMultiplier * 100)}% width
+                          {3+['common','uncommon','rare','legendary'].indexOf(tier)} beats
                         </div>
                       </button>
                     );

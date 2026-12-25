@@ -9,7 +9,7 @@ import {
   CHARACTER_LIST,
   CharacterId,
   PetGender,
-  StatId,
+  TrainingStat, TRAINING_STATS,
   POST_FINAL_STAT_CAP_PER_STAT,
 } from './rules';
 import {
@@ -73,6 +73,7 @@ export interface SaveDataV2 {
   party?: [string | null, string | null, string | null];
   /** Daily bond allowance tracking */
   dailyBond?: { dayKey: string; used: [number, number, number] };
+  gymRecords?: Partial<Record<TrainingStat, number>>;
   /** Banked daily training XP allowance per pet (approved 2026-11-01: +600 per Dubai day, bank max 1800) */
   trainingAllowance?: Record<string, { remaining: number; lastGrantDayKey: string }>;
 }
@@ -223,9 +224,9 @@ export function migrateSaveData(raw: unknown): SaveDataV2 {
     const evolutionStage = typeof p.evolutionStage === 'number' ? Math.max(0, Math.min(3, p.evolutionStage)) : 0;
     const evolutionDeclinedStage = typeof p.evolutionDeclinedStage === 'number' ? p.evolutionDeclinedStage : undefined;
 
-    const trainedStats: Partial<Record<StatId, number>> = {};
+    const trainedStats: Partial<Record<TrainingStat, number>> = {};
     const rawTrained = p.trainedStats && typeof p.trainedStats === 'object' ? (p.trainedStats as Record<string, unknown>) : {};
-    for (const statId of ['Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed'] as StatId[]) {
+    for (const statId of TRAINING_STATS) {
       const v = rawTrained[statId];
       if (typeof v === 'number' && Number.isFinite(v)) {
         trainedStats[statId] = Math.max(0, Math.min(POST_FINAL_STAT_CAP_PER_STAT, Math.floor(v)));
@@ -430,7 +431,7 @@ export function migrateSaveData(raw: unknown): SaveDataV2 {
           bouncy_ball: 1,
         };
   base.timeOfDay =
-    obj.timeOfDay === 'night' || obj.timeOfDay === 'dawn' || obj.timeOfDay === 'sunset'
+    obj.timeOfDay === 'night' || obj.timeOfDay === 'day' || obj.timeOfDay === 'dawn' || obj.timeOfDay === 'sunset'
       ? obj.timeOfDay
       : 'sunset';
   base.quickBerrySlots =
@@ -492,6 +493,13 @@ export function migrateSaveData(raw: unknown): SaveDataV2 {
     base.trainingAllowance = cleaned;
   }
 
+  if(obj.gymRecords && typeof obj.gymRecords === 'object'){
+    base.gymRecords={};
+    for(const id of TRAINING_STATS){
+      const score=(obj.gymRecords as Record<string,unknown>)[id];
+      if(typeof score==='number' && Number.isFinite(score) && score>=0)base.gymRecords[id]=Math.floor(score);
+    }
+  }
   base.schemaVersion = CURRENT_SCHEMA_VERSION;
   base.lastSavedAt = new Date().toISOString();
   return base;

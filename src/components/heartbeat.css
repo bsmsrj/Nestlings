@@ -1,0 +1,26 @@
+.sync-screen{position:fixed;inset:0;z-index:90;pointer-events:auto;touch-action:none;color:#fff8dc;text-align:center;background:linear-gradient(#1b1029aa,transparent 28%,transparent 51%,#201328bc 75%,#140f23fa);--light:#ffcd6c;text-shadow:0 2px 6px #211228}
+.sync-screen[data-phase=Tap],.sync-screen[data-phase=Done]{--light:#80f6ff;cursor:pointer}
+.sync-screen header{position:absolute;top:6%;width:100%}
+.sync-screen small{font-weight:900;letter-spacing:3px;color:#ffe3a0}
+.sync-screen strong,.sync-panel b{display:block;font:clamp(24px,4.2vh,44px) 'Lilita One',sans-serif}
+.sync-screen button{position:absolute;top:4%;right:4%;background:#241830a8;border:1px solid #fff5;border-radius:50%;padding:10px;cursor:pointer}
+.sync-panel{position:absolute;bottom:5%;left:50%;width:min(94%,620px);transform:translateX(-50%)}
+.sync-panel p{margin:3px 0;font-weight:800;font-size:clamp(14px,2vh,20px)}
+.sync-panel b{color:var(--light)}
+.sync-score{letter-spacing:5px;color:#ffe194;font-size:18px;margin:1.5vh auto}
+.sync-score span{color:#ff9083;margin-left:15px}
+.sync-track{position:relative;height:clamp(40px,9vh,85px);display:grid;place-items:center;--size:clamp(36px,7vh,65px)}
+.sync-track:before{content:'';position:absolute;width:100%;height:35%;background:linear-gradient(90deg,transparent,#231732dc 25% 75%,transparent)}
+.sync-track:after{content:'';position:absolute;width:94%;height:2px;background:linear-gradient(90deg,transparent,var(--light),transparent)}
+.sync-track i{position:absolute;top:50%;width:16px;height:16px;background:white;transform:translate(-50%,-50%) rotate(45deg);box-shadow:0 0 13px 4px var(--light)}
+.sync-track div,.sync-track div:before{width:var(--size);aspect-ratio:1;border-radius:50%;display:grid;place-items:center}
+.sync-track div{z-index:1;border:3px solid currentColor;background:#211830;color:var(--light);box-shadow:0 0 calc(10px + 24px * var(--pulse)) currentColor}
+.sync-track div:before{position:absolute;content:'';border:3px solid white;transform:scale(var(--ring));opacity:var(--alpha)}
+.sync-track svg{width:46%;height:auto;transform:scale(calc(1 + var(--pulse)*.45))}
+@media(max-height:530px){.sync-panel{bottom:1%}.sync-score{margin:0;font-size:13px}.sync-panel b{font-size:19px}.sync-screen header{top:2%}}
+
+.sync-screen[data-phase=Done] .sync-track,
+.sync-screen[data-phase=Done] .sync-score,
+.sync-screen[data-phase=Done] .sync-panel p{visibility:hidden}
+.sync-screen[data-phase=Done] .sync-panel p{display:none}
+.sync-screen[data-phase=Done]{background:linear-gradient(#1b102977,transparent 22%,transparent 72%,#20132880)}

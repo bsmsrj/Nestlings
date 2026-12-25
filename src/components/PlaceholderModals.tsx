@@ -1,3 +1,4 @@
+import {formName} from '../core/forms';
 import React, { useState, useEffect } from 'react';
 import { BackpackIcon, PawIcon, CloseIcon } from './Icons';
 import { SaveDataV2 } from '../core/saveStore';
@@ -16,8 +17,7 @@ import { FORAGE_ITEMS, ForageItemDef } from '../game/foraging';
 import { BOND_LEVELS, getBondLevel } from '../game/companion';
 
 const getPetDisplayName = (pet: OwnedPet): string => {
-  const sp = SPECIES_BY_ID[pet.species];
-  const name = sp?.name || (pet.species ? pet.species.charAt(0).toUpperCase() + pet.species.slice(1) : 'Flicker');
+  const name = formName(pet);
   return pet.variant === 'Royal' ? `★ Royal ${name}` : name;
 };
 
@@ -569,7 +569,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                               Lv.{cLvl.level}
                             </span>
                             <span className="text-[10px] text-slate-400 font-mono">
-                              (Stg {evoStage})
+                              (Form {evoStage+1})
                             </span>
                             {isEvolvable && (
                               <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-amber-400 text-slate-950 animate-pulse">
@@ -638,7 +638,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                                 : 'bg-white/10 text-slate-300'
                             }`}
                           >
-                            {isLead ? '★ Lead Slot (3D Companion)' : `Slot ${slotIdx + 1}`}
+                            {isLead ? '★ Lead companion' : `Slot ${slotIdx + 1}`}
                           </span>
                           <span className="text-[10px] text-slate-400">
                             {isLead ? '1.5% max/day' : '0.75% max/day'}
@@ -671,7 +671,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                         >
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
-                              <span className="text-xs font-bold text-white">
+                              <span className="party-name"><img src={SPECIES_BY_ID[pet.species].conceptArt} alt=""/>
                                 {getPetDisplayName(pet)}
                               </span>
                               <span
@@ -692,7 +692,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                                 Lv.{cLvl.level}
                               </span>
                               <span className="text-[10px] text-slate-400 font-mono">
-                                (Stage {evoStage})
+                                (Form {evoStage+1})
                               </span>
                             </div>
                           </div>
@@ -742,7 +742,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                               }}
                               className="w-full mt-2 py-2 px-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 text-slate-950 font-black text-xs shadow-md animate-pulse cursor-pointer flex items-center justify-center gap-1.5"
                             >
-                              <span>✨ Ready to Evolve to Stage {evoStage + 1}!</span>
+                              <span>✨ Evolve into {formName(pet,evoStage+1)}</span>
                             </button>
                           )}
                         </div>
@@ -821,7 +821,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
               }}
               className="min-h-[44px] px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 font-semibold text-xs transition-colors cursor-pointer"
             >
-              Open Nestclopedia
+              Open journal
             </button>
           )}
           <button

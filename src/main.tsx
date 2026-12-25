@@ -1,3 +1,4 @@
+import { prepareModels } from './game/starterRigs';
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
@@ -34,7 +35,8 @@ class ErrorBoundary extends Component<Props, State> {
             <div className="text-3xl">🐦</div>
             <h1 className="text-lg font-bold text-amber-300">Nestlings Encounter Restored</h1>
             <p className="text-xs text-slate-300 leading-relaxed">
-              A temporary rendering glitch was caught. Your saved progress, caught Flickers, and Encyclopedia entries are safely preserved.
+              A temporary rendering glitch was caught. Your saved progress, caught Flickers, and Encyclopedia
+              entries are safely preserved.
             </p>
             <button
               onClick={() => {
@@ -53,8 +55,10 @@ class ErrorBoundary extends Component<Props, State> {
   }
 }
 
-createRoot(document.getElementById('root')!).render(
-  <ErrorBoundary>
-    <App />
-  </ErrorBoundary>
+prepareModels().then(() =>
+  createRoot(document.getElementById('root')!).render(
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>,
+  ),
 );

@@ -1,3 +1,4 @@
+import {applyForm} from '../game/formDetails';
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -6,6 +7,8 @@ import { createPetModel, createToonMaterial, createOutlineMesh, AnimatedPetRig }
 
 interface Pet3DPreviewProps {
   species: SpeciesId;
+  stage?:number;
+  gender?:'male'|'female';
   eyeColour: EyeColourId;
   eyeColour2?: EyeColourId;
   variant: PetVariant;
@@ -67,7 +70,7 @@ export const Pet3DPreview: React.FC<Pet3DPreviewProps> = ({
   eyeColour,
   eyeColour2,
   variant,
-  isSilhouette = false,
+  stage=0, gender, isSilhouette = false,
   animationMode = 'idle',
   className = 'w-full h-56',
 }) => {
@@ -91,7 +94,7 @@ export const Pet3DPreview: React.FC<Pet3DPreviewProps> = ({
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 50);
     // Front three-quarter camera angle matching the Flicker reference sheet
     camera.position.set(0.18, 1.02, 3.15);
-    camera.lookAt(0, 0.64, 0);
+    camera.lookAt(0, 0.78+stage*.06, 0);
 
     const isSoftwareGl = (() => {
       try {
@@ -120,7 +123,7 @@ export const Pet3DPreview: React.FC<Pet3DPreviewProps> = ({
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.12;
       renderer.shadowMap.enabled = !isSoftwareGl;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
     } catch (e) {
       console.warn('Pet3DPreview WebGL context could not be created:', e);
       return;
@@ -189,7 +192,8 @@ export const Pet3DPreview: React.FC<Pet3DPreviewProps> = ({
     }
     scene.add(perchGroup);
 
-    const petRig = createPetModel(species, eyeColour, variant, eyeColour2);
+    const petRig = createPetModel(species, eyeColour, variant, eyeColour2,stage);
+    applyForm(petRig,stage,gender);
     petRig.group.userData.isSilhouette = isSilhouette;
     petRig.setMoodState('caught');
 
@@ -217,48 +221,21 @@ export const Pet3DPreview: React.FC<Pet3DPreviewProps> = ({
     // Start at the exact 3/4 front-left angle from the Flicker concept sheet
     let camYaw = 0.06;
     let camPitch = 0.12;
-    let camDist = 3.18;
+    let camDist = Math.max(3.65,3.1*height/width) + stage*.38;
     let userYaw = -0.38;
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
-        isDragging = true;
-        hasUserPanned = true;
-        prevX = e.clientX;
-        prevY = e.clientY;
-      } else {
-        hasLastMouse = true;
-        lastMouseX = e.clientX;
-        lastMouseY = e.clientY;
-      }
+      isDragging=true;
+      hasUserPanned=true;
+      prevX=e.clientX;
+      prevY=e.clientY;
     };
     const onPointerMove = (e: PointerEvent) => {
-      if (isDragging) {
-        const dx = e.clientX - prevX;
-        const dy = e.clientY - prevY;
-        prevX = e.clientX;
-        prevY = e.clientY;
-        camYaw -= dx * 0.012;
-        camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.009, -0.35, 0.95);
-        return;
-      }
-      if ((e.pointerType === 'mouse' || !e.pointerType) && e.target === renderer.domElement) {
-        if (!hasLastMouse) {
-          hasLastMouse = true;
-          lastMouseX = e.clientX;
-          lastMouseY = e.clientY;
-          return;
-        }
-        const dx = e.clientX - lastMouseX;
-        const dy = e.clientY - lastMouseY;
-        lastMouseX = e.clientX;
-        lastMouseY = e.clientY;
-        hasUserPanned = true;
-        camYaw -= dx * 0.01;
-        camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.008, -0.35, 0.95);
-      } else {
-        hasLastMouse = false;
-      }
+      if (!isDragging) return;
+      camYaw -= (e.clientX-prevX)*.012;
+      camPitch=THREE.MathUtils.clamp(camPitch+(e.clientY-prevY)*.009,-.35,.95);
+      prevX=e.clientX;
+      prevY=e.clientY;
     };
     const onPointerUp = () => {
       isDragging = false;
@@ -275,12 +252,12 @@ export const Pet3DPreview: React.FC<Pet3DPreviewProps> = ({
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
 
-    const clock = new THREE.Clock();
+    const started = performance.now();
     let frameId = 0;
 
     const animate = () => {
       frameId = requestAnimationFrame(animate);
-      const elapsed = clock.getElapsedTime();
+      const elapsed = (performance.now() - started) / 1000;
       if (!isDragging && !hasUserPanned) {
         // Gentle pendulum sway around the canonical 3/4 concept art pose until user pans camera
         userYaw = -0.38 + Math.sin(elapsed * 0.65) * 0.35;
@@ -290,10 +267,10 @@ export const Pet3DPreview: React.FC<Pet3DPreviewProps> = ({
       const horiz = camDist * Math.cos(camPitch);
       camera.position.set(
         Math.sin(camYaw) * horiz,
-        0.64 + Math.sin(camPitch) * camDist,
+        0.78 + stage*.06 + Math.sin(camPitch) * camDist,
         Math.cos(camYaw) * horiz
       );
-      camera.lookAt(0, 0.64, 0);
+      camera.lookAt(0, 0.78+stage*.06, 0);
 
       petRig.updateAnimation(elapsed, animModeRef.current === 'run' ? 4.5 : 0, false);
       try {
@@ -320,7 +297,7 @@ export const Pet3DPreview: React.FC<Pet3DPreviewProps> = ({
         container.removeChild(domEl);
       }
     };
-  }, [species, eyeColour, eyeColour2, variant, isSilhouette]);
+  }, [species, eyeColour, eyeColour2, variant, isSilhouette,stage,gender]);
 
   return (
     <div

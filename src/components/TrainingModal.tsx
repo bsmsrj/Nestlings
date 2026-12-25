@@ -1,426 +1,458 @@
-import React, { useState, useEffect } from 'react';
-import { CloseIcon } from './Icons';
-import { SaveDataV2 } from '../core/saveStore';
-import { OwnedPet, ELEMENTS_BY_ID, getCreatureLevelAndProgress, refreshTrainingAllowance } from '../core/rules';
-import { Pet3DPreview } from './Pet3DPreview';
-import { StrikeTraining } from './StrikeTraining';
-import { ObstacleGauntlet } from './ObstacleGauntlet';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, Footprints, Shield, Sparkles, Sun, Target, Trophy, X } from 'lucide-react';
+import { formName } from '../core/forms';
+import { drills, Round, retrain, rewardTraining, type Drill } from '../core/gym';
+import {
+  TRAINING_STATS, TRAINING_BUDGET, totalTrained, POST_FINAL_STAT_CAP_PER_STAT,
+  getCreatureLevelAndProgress,
+  refreshTrainingAllowance,
+  SPECIES_BY_ID,
+  type OwnedPet,
+} from '../core/rules';
+import type { SaveDataV2 } from '../core/saveStore';
+import { court } from '../game/gymCourt';
+import { soundEngine } from '../audio/soundEngine';
+import './gym.css';
 
-export interface TrainingModalProps {
+type Props = {
   isOpen: boolean;
   onClose: () => void;
   saveData: SaveDataV2;
-  onUpdateSave?: (nextSave: SaveDataV2) => void;
+  onUpdateSave: (data: SaveDataV2) => void;
+  initialId?: string;
+};
+const marks = { focus:Target, power:Sparkles, relay: Footprints, pods: Target, guard: Shield, link: Sparkles, ward: Sun };
+const ids = Object.keys(drills) as Drill[];
+const tones = ['#dca271', '#c2d7e7', '#ffce67'];
+function scoreLabel(score: number, goal: string) {
+  return score + ' ' + (score === 1 && goal === 'points' ? 'point' : goal);
 }
 
-type TrainingStep = 'choose_pet' | 'choose_game' | 'play_game';
-type GameChoice = 'strike_training' | 'obstacle_gauntlet';
-
-export const TrainingModal: React.FC<TrainingModalProps> = ({
-  isOpen,
-  onClose,
+function Training({
+  pet,
+  drill,
   saveData,
-  onUpdateSave,
-}) => {
-  const [step, setStep] = useState<TrainingStep>('choose_pet');
-  const [selectedPetId, setSelectedPetId] = useState<string | null>(null);
-  const [selectedGame, setSelectedGame] = useState<GameChoice>('strike_training');
-  const [gameSessionKey, setGameSessionKey] = useState<number>(0);
+  onDone,
+}: {
+  pet: OwnedPet;
+  drill: Drill;
+  saveData: SaveDataV2;
+  onDone: (n: number) => void;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null),
+    actor = useRef<HTMLCanvasElement>(null);
+  const round = useRef<Round | null>(null);
+  const [live, setLive] = useState({
+    score: 0,
+    combo: 0,
+    time: drills[drill].length,
+    misses: 0,
+    ready: 3,
+    holding: -1,
+    paused: false,
+  });
+  const ready = useRef(false);
+  const paused = useRef(false);
+  const result = useRef(onDone);
+  result.current = onDone;
+  const config = drills[drill];
+  const record = saveData.gymRecords?.[config.stat] ?? 0;
+  const target = config.medals.find((v) => v > live.score);
+  const shortcuts =
+    config.keys.length === 1
+      ? ['Space']
+      : drill === 'guard'
+        ? ['←', '→']
+        : drill === 'link'
+          ? ['↑', 'Space', '↓']
+          : ['1', '2', '3'];
+  const heldPointer = useRef<number | null>(null);
 
-  const ownedPets = saveData.ownedPets || [];
-  const partySlots = saveData.partySlots || [saveData.activeCompanionId ?? null, null, null];
-
-  // Auto-select party lead or first pet when modal opens if none selected
   useEffect(() => {
-    if (isOpen && !selectedPetId) {
-      const initialId = partySlots[0] || saveData.activeCompanionId || ownedPets[0]?.id || null;
-      setSelectedPetId(initialId);
-      setStep('choose_pet');
-    }
-  }, [isOpen]);
-
-  // Escape key closes modal and returns to the map
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Escape') {
-        e.preventDefault();
-        onClose();
+    const view = court(canvas.current!, actor.current!, pet);
+    const r = new Round(drill);
+    r.cue = (name, n) => soundEngine.arcade(name, n);
+    round.current = r;
+    let frame = 0,
+      previous = performance.now(),
+      countdown = 3,
+      last = '',
+      complete = false;
+    const advance = (now: number) => {
+      const dt = Math.max(0, Math.min(0.15, (now - previous) / 1000));
+      previous = now;
+      if (!paused.current) {
+        if (countdown > 0) {
+          countdown -= dt;
+          if (countdown <= 0) {
+            ready.current = true;
+            soundEngine.arcade('start');
+          }
+        } else r.step(dt);
+        view.draw(r, r.t + 3 - countdown);
+      }
+      const status = {
+        score: r.score,
+        time: Math.max(0, Math.ceil(r.duration - r.t)),
+        combo: r.combo,
+        misses: r.misses,
+        ready: Math.max(0, Math.ceil(countdown)),
+        holding: r.holding,
+        paused: paused.current,
+      };
+      const snapshot = JSON.stringify(status);
+      if (snapshot !== last) {
+        setLive(status);
+        last = snapshot;
+      }
+      if (r.done) {
+        if (!complete) {
+          complete = true;
+          ready.current = false;
+          result.current(r.score);
+        }
+        return;
+      }
+      frame = requestAnimationFrame(advance);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.altKey || e.metaKey || e.ctrlKey) return;
+      const i =
+        config.keys.length === 1
+          ? ['ArrowUp', 'Space'].includes(e.code)
+            ? 0
+            : -1
+          : drill === 'guard'
+            ? ['ArrowLeft', 'ArrowRight'].indexOf(e.code)
+            : drill === 'link'
+              ? ['ArrowUp', 'Space', 'ArrowDown'].indexOf(e.code)
+              : ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+      if (i < 0) return;
+      e.preventDefault();
+      if (!ready.current || paused.current || e.repeat) return;
+      if (e.type === 'keydown') r.press(i);
+      else r.release(i);
+    };
+    const blur = () => {
+      if (!complete) {
+        paused.current = true;
+        r.release(undefined, false);
+        heldPointer.current = null;
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+    window.addEventListener('blur', blur);
+    window.addEventListener('keyup', key);
+    window.addEventListener('keydown', key);
+    document.addEventListener('visibilitychange', blur);
+    frame = requestAnimationFrame(advance);
+    return () => {
+      ready.current = false;
+      window.removeEventListener('blur', blur);
+      window.removeEventListener('keyup', key);
+      window.removeEventListener('keydown', key);
+      document.removeEventListener('visibilitychange', blur);
+      cancelAnimationFrame(frame);
+      view.dispose();
+    };
+  }, [pet, drill]);
 
-  if (!isOpen) return null;
-
-  // Sort owned pets: party-slotted pets first (Lead, Slot 2, Slot 3), then the rest
-  const sortedPets: OwnedPet[] = [...ownedPets].sort((a, b) => {
-    const slotA = partySlots.indexOf(a.id);
-    const slotB = partySlots.indexOf(b.id);
-    const isPartyA = slotA !== -1;
-    const isPartyB = slotB !== -1;
-
-    if (isPartyA && !isPartyB) return -1;
-    if (!isPartyA && isPartyB) return 1;
-    if (isPartyA && isPartyB) return slotA - slotB;
-    return 0;
-  });
-
-  const chosenPet = ownedPets.find((p) => p.id === selectedPetId) || sortedPets[0] || null;
-
-  const handleStartGame = () => {
-    if (selectedGame === 'strike_training' || selectedGame === 'obstacle_gauntlet') {
-      setGameSessionKey((k) => k + 1);
-      setStep('play_game');
-    }
-  };
-
-  const handlePlayAgain = () => {
-    setGameSessionKey((k) => k + 1);
-  };
-
+  function aim(e: React.PointerEvent<HTMLCanvasElement>) {
+    const box = e.currentTarget.getBoundingClientRect();
+    round.current?.aim(
+      (800 * (e.clientX - box.left)) / box.width,
+      (344 * (e.clientY - box.top)) / box.height,
+    );
+  }
+  function controls(lane: number) {
+    return {
+      onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+        if (!ready.current || heldPointer.current !== null || paused.current || e.button !== 0) return;
+        e.preventDefault();
+        heldPointer.current = e.pointerId;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        round.current?.press(lane);
+      },
+      onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
+        if (heldPointer.current !== e.pointerId) return;
+        heldPointer.current = null;
+        round.current?.release(lane);
+      },
+      onPointerCancel: () => {
+        heldPointer.current = null;
+        round.current?.release(lane, false);
+      },
+    };
+  }
+  const tap = controls(drill === 'link' ? 1 : 0);
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="NestGym Training"
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-black/80 backdrop-blur-md animate-in fade-in duration-150 pointer-events-auto select-none"
-      onClick={onClose}
-    >
-      <div
-        className="relative w-full max-w-2xl bg-[#14111F] border border-amber-400/40 rounded-3xl p-3.5 sm:p-6 shadow-2xl overflow-hidden flex flex-col max-h-[100dvh] sm:max-h-[92vh]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3.5 border-b border-white/10 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-300 text-lg">
-              {step === 'play_game' && selectedGame === 'obstacle_gauntlet' ? '🏃' : '🎯'}
-            </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-amber-100 leading-tight">
-                NestGym
-              </h2>
-              <span className="text-[11px] text-amber-300/80">
-                {step === 'choose_pet'
-                  ? 'Step 1: Choose a Pet to Train'
-                  : step === 'choose_game'
-                  ? 'Step 2: Choose Training Game'
-                  : selectedGame === 'obstacle_gauntlet'
-                  ? 'Obstacle Gauntlet · Platform Course Mini-game'
-                  : 'Strike Training · Attack Mini-game'}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {step !== 'choose_pet' && (
-              <button
-                onClick={() => setStep(step === 'play_game' ? 'choose_game' : 'choose_pet')}
-                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
-              >
-                Back
-              </button>
-            )}
+    <>
+      <div className="gym-score">
+        <strong>{scoreLabel(live.score, config.goal)}</strong>
+        <span>{drill === 'pods' ? '♥'.repeat(Math.max(0, 3 - live.misses)) : live.combo + ' streak'}</span>
+        <span>{target ? 'Next medal at ' + target : 'Gold earned'}</span>
+        <b>{live.time}s</b>
+      </div>
+      <div className="court">
+        <canvas
+          ref={canvas}
+          aria-label={config.name + ' course'}
+          {...(config.keys.length === 1
+            ? tap
+            : drill === 'link'
+              ? {
+                  ...tap,
+                  onPointerDown: (e) => {
+                    aim(e);
+                    tap.onPointerDown(e);
+                  },
+                  onPointerMove: (e) => {
+                    if (heldPointer.current === e.pointerId) aim(e);
+                  },
+                }
+              : {})}
+        />
+        <canvas ref={actor} aria-hidden="true" />
+        {live.paused ? (
+          <div className="gym-count">
             <button
-              onClick={onClose}
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white transition-colors cursor-pointer"
-              aria-label="Close gym modal"
-              title="Close (Esc)"
+              onClick={() => {
+                paused.current = false;
+              }}
             >
-              <CloseIcon className="w-5 h-5" />
+              Resume
             </button>
           </div>
-        </div>
-
-        {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto pr-1 py-2 sm:py-4 flex flex-col">
-          {/* STEP 1: CHOOSE A PET */}
-          {step === 'choose_pet' && (
-            <div className="space-y-4">
-              <div className="text-xs text-slate-300 leading-relaxed">
-                Select an owned Nestling from your party or roster to enter the gym:
-              </div>
-
-              {sortedPets.length === 0 ? (
-                <div className="p-6 rounded-2xl bg-white/5 border border-white/10 text-center text-xs text-slate-400 italic">
-                  No Nestlings caught yet! Catch wild pets in the city to begin training.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[52vh] overflow-y-auto pr-1">
-                  {sortedPets.map((pet) => {
-                    const isSelected = pet.id === selectedPetId;
-                    const slotIndex = partySlots.indexOf(pet.id);
-                    const isParty = slotIndex !== -1;
-                    const elCfg = ELEMENTS_BY_ID[pet.element];
-                    const elCfg2 = pet.element2 ? ELEMENTS_BY_ID[pet.element2] : null;
-
-                    return (
-                      <button
-                        key={pet.id}
-                        onClick={() => setSelectedPetId(pet.id)}
-                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
-                          isSelected
-                            ? 'bg-amber-400/20 border-amber-400 ring-2 ring-amber-400/60 shadow-md'
-                            : 'bg-white/5 hover:bg-white/10 border-white/10'
-                        }`}
-                      >
-                        {/* Pet Mini 3D Avatar */}
-                        <div className="w-14 h-14 rounded-xl overflow-hidden border border-white/15 bg-black/40 shrink-0">
-                          <Pet3DPreview
-                            species={pet.species}
-                            eyeColour={pet.eyeColour}
-                            eyeColour2={pet.eyeColour2}
-                            variant={pet.variant}
-                            className="w-full h-full"
-                          />
-                        </div>
-
-                        {/* Pet Details */}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-xs font-bold text-white truncate">
-                              {pet.variant === 'Royal' ? '★ Royal ' : ''}{pet.species ? pet.species.charAt(0).toUpperCase() + pet.species.slice(1) : 'Flicker'}
-                            </span>
-                            <span
-                              style={{ backgroundColor: `${elCfg.badgeHex}25`, color: elCfg.badgeHex }}
-                              className="text-[10px] px-1.5 py-0.2 rounded font-bold border border-white/10"
-                            >
-                              {pet.element}
-                            </span>
-                            {elCfg2 && (
-                              <span
-                                style={{ backgroundColor: `${elCfg2.badgeHex}25`, color: elCfg2.badgeHex }}
-                                className="text-[10px] px-1.5 py-0.2 rounded font-bold border border-white/10"
-                              >
-                                {elCfg2.id}
-                              </span>
-                            )}
-                            <span className="text-[10px] text-amber-300 font-mono font-bold">
-                              Lv.{getCreatureLevelAndProgress(pet.creatureXp ?? 0).level}
-                            </span>
-                            <span className="text-[10px] text-slate-400 font-mono">
-                              (Stg {pet.evolutionStage ?? 0})
-                            </span>
-                            <span className="text-[10px] text-sky-300 font-mono">
-                              · {refreshTrainingAllowance(saveData, pet.id).remaining}{(pet.evolutionStage ?? 0) >= 3 ? " bank (200/pt post-final)" : " XP allowance"}
-                            </span>
-                          </div>
-
-                          <div className="text-[10px] text-slate-400 mt-1 flex items-center gap-1.5 flex-wrap">
-                            <span>{pet.gender === 'male' ? '♂' : '♀'}</span>
-                            <span>·</span>
-                            <span>{pet.character}</span>
-                            {isParty && (
-                              <>
-                                <span>·</span>
-                                <span className="text-amber-300 font-bold">
-                                  {slotIndex === 0 ? 'Lead' : `Party #${slotIndex + 1}`}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Radio selection indicator */}
-                        <div
-                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                            isSelected
-                              ? 'border-amber-400 bg-amber-400 text-slate-950 font-bold text-xs'
-                              : 'border-white/30 bg-transparent'
-                          }`}
-                        >
-                          {isSelected && '✓'}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+        ) : (
+          live.ready > 0 && (
+            <div className="gym-count">
+              <strong>{live.ready}</strong>
+              <span>{config.tip}</span>
             </div>
-          )}
-
-          {/* STEP 2: CHOOSE A GAME */}
-          {step === 'choose_game' && chosenPet && (
-            <div className="space-y-4">
-              {/* Selected Pet Header Card */}
-              <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl overflow-hidden border border-amber-400/30 bg-black/40 shrink-0">
-                    <Pet3DPreview
-                      species={chosenPet.species}
-                      eyeColour={chosenPet.eyeColour}
-                      eyeColour2={chosenPet.eyeColour2}
-                      variant={chosenPet.variant}
-                      className="w-full h-full"
-                    />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <span>Trainee: {chosenPet.variant === 'Royal' ? '★ Royal ' : ''}{chosenPet.species ? chosenPet.species.charAt(0).toUpperCase() + chosenPet.species.slice(1) : 'Flicker'}</span>
-                      <span className="text-[10px] px-1.5 py-0.2 rounded font-mono bg-amber-400/20 text-amber-300 font-bold">
-                        {chosenPet.element}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">
-                      {chosenPet.character} nature · Ready for training
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => setStep('choose_pet')}
-                  className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs text-amber-200 font-semibold cursor-pointer"
-                >
-                  Change
-                </button>
-              </div>
-
-              {/* Game Options */}
-              <div className="space-y-2.5">
-                <h3 className="text-xs font-bold text-amber-200 uppercase tracking-wider">
-                  Available Training Disciplines
-                </h3>
-
-                {/* Entry 1: Strike Training (Playable Attack Game) */}
-                <button
-                  onClick={() => setSelectedGame('strike_training')}
-                  className={`w-full p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
-                    selectedGame === 'strike_training'
-                      ? 'bg-gradient-to-r from-amber-500/20 via-[#1F1930] to-purple-500/15 border-amber-400 ring-2 ring-amber-400/50 shadow-md'
-                      : 'bg-white/5 hover:bg-white/10 border-white/10'
-                  }`}
-                >
-                  <div className="flex items-center gap-3.5">
-                    <span className="text-3xl p-2.5 rounded-2xl bg-amber-400/15 border border-amber-400/30">
-                      🎯
-                    </span>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-white">Strike Training</span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                          Playable
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-300 mt-1">
-                        Clockwork dummy combat! Strike high, mid, low to smash flying seed pods & catch bonus stars. Trains Attack.
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                      selectedGame === 'strike_training'
-                        ? 'border-amber-400 bg-amber-400 text-slate-950 font-bold text-xs'
-                        : 'border-white/30'
-                    }`}
-                  >
-                    {selectedGame === 'strike_training' && '✓'}
-                  </div>
-                </button>
-
-                {/* Entry 2: Obstacle Gauntlet (Playable) */}
-                <button
-                  onClick={() => setSelectedGame('obstacle_gauntlet')}
-                  className={`w-full p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
-                    selectedGame === 'obstacle_gauntlet'
-                      ? 'bg-gradient-to-r from-amber-500/20 via-[#1F1930] to-purple-500/15 border-amber-400 ring-2 ring-amber-400/50 shadow-md'
-                      : 'bg-white/5 hover:bg-white/10 border-white/10'
-                  }`}
-                >
-                  <div className="flex items-center gap-3.5">
-                    <span className="text-3xl p-2.5 rounded-2xl bg-amber-400/15 border border-amber-400/30">
-                      🏃
-                    </span>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-white">Obstacle Gauntlet</span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                          Playable
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-400 mt-1">
-                        High-speed obstacle course mini-game. Trains Speed, Defense & Element Resist later.
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                      selectedGame === 'obstacle_gauntlet'
-                        ? 'border-amber-400 bg-amber-400 text-slate-950 font-bold text-xs'
-                        : 'border-white/30'
-                    }`}
-                  >
-                    {selectedGame === 'obstacle_gauntlet' && '✓'}
-                  </div>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 3: PLAYING MINI-GAME */}
-          {step === 'play_game' && chosenPet && (
-            selectedGame === 'obstacle_gauntlet' ? (
-              <ObstacleGauntlet
-                key={gameSessionKey}
-                pet={chosenPet}
-                saveData={saveData}
-                onUpdateSave={onUpdateSave}
-                onPlayAgain={handlePlayAgain}
-                onChangePet={() => setStep('choose_pet')}
-                onLeaveGym={onClose}
-              />
-            ) : (
-              <StrikeTraining
-                key={gameSessionKey}
-                pet={chosenPet}
-                saveData={saveData}
-                onUpdateSave={onUpdateSave}
-                onPlayAgain={handlePlayAgain}
-                onChangePet={() => setStep('choose_pet')}
-                onLeaveGym={onClose}
-              />
-            )
-          )}
-        </div>
-
-        {/* Modal Footer (for Step 1 & Step 2) */}
-        {step !== 'play_game' && (
-          <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3 shrink-0">
-            <button
-              onClick={onClose}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 font-semibold text-xs transition-colors cursor-pointer"
-            >
-              Close
-            </button>
-
-            {step === 'choose_pet' && (
-              <button
-                disabled={!selectedPetId}
-                onClick={() => setStep('choose_game')}
-                className={`min-h-[44px] px-6 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-                  selectedPetId
-                    ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md active:scale-95'
-                    : 'bg-white/10 text-slate-500 cursor-not-allowed'
-                }`}
-              >
-                Next: Choose Game →
-              </button>
-            )}
-
-            {step === 'choose_game' && (
-              <button
-                onClick={handleStartGame}
-                className="min-h-[44px] px-6 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs transition-all shadow-md active:scale-95 cursor-pointer flex items-center gap-2"
-              >
-                <span>🥊 Start Training</span>
-              </button>
-            )}
-          </div>
+          )
         )}
       </div>
+      <div className="gym-input">
+        {config.keys.map((k, i) => (
+          <button
+            key={k}
+            aria-label={k}
+            aria-pressed={live.holding === i}
+            {...controls(i)}
+            onClick={(e) => {
+              if (e.detail === 0 && ready.current && !paused.current) {
+                round.current?.press(i);
+                round.current?.release(i);
+              }
+            }}
+          >
+            {drill === 'ward' && ['☀ ', '☾ ', '★ '][i]}
+            {k}
+            <kbd>{shortcuts[i]}</kbd>
+          </button>
+        ))}
+      </div>
+      <p className="gym-tip">
+        {config.instructions} <b>Best {Math.max(live.score, record)}</b>
+      </p>
+    </>
+  );
+}
+
+export function TrainingModal({ isOpen, onClose, saveData, onUpdateSave, initialId }: Props) {
+  const list = saveData.ownedPets;
+  const [petId, select] = useState(initialId || saveData.activeCompanionId || list[0]?.id);
+  const pet = list.find((p) => p.id === petId) ?? list[0];
+  const [drill, choose] = useState<Drill>('relay');
+  const [step, setStep] = useState<'lobby' | 'active' | 'result'>('lobby');
+  const [earned, show] = useState<ReturnType<typeof rewardTraining> | null>(null);
+  const config = drills[drill],
+    Mark = marks[drill];
+  const [draft,edit]=useState<OwnedPet['trainedStats']>();
+  const spent=totalTrained(pet?.trainedStats);
+  const spare=spent-totalTrained(draft);
+  const full=spent>=TRAINING_BUDGET;
+  const post = (pet?.evolutionStage ?? 0) >= 3;
+  const bank = pet ? refreshTrainingAllowance(saveData, pet.id).remaining : 0;
+  function back() {
+    if(draft) edit(undefined);
+    else if (step === 'lobby') onClose();
+    else setStep('lobby');
+  }
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        back();
+      }
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  });
+  if (!isOpen) return null;
+  function complete(score: number) {
+    const out = rewardTraining(saveData, pet.id, drill, score);
+    show(out);
+    setStep('result');
+    onUpdateSave(out.next);
+    soundEngine.arcade(out.medal === 'none' ? 'land' : 'clear');
+  }
+  const start = () => {
+    soundEngine.notifyUserGesture();
+    setStep('active');
+  };
+  return (
+    <div className="gym-shade">
+      <section className={'gym-panel ' + step} role="dialog" aria-modal="true" aria-label="NestGym">
+        <header>
+          {step !== 'lobby' && (
+            <button onClick={back} aria-label="Choose another exercise">
+              <ChevronLeft />
+            </button>
+          )}
+          <h2>{step === 'lobby' ? 'NestGym' : config.name}</h2>
+          {pet && (
+            <span>{step === 'lobby' ? bank + ' XP banked' : formName(pet) + '  ·  ' + config.stat}</span>
+          )}
+          <button onClick={onClose} aria-label="Leave gym">
+            <X />
+          </button>
+        </header>
+        {!pet ? (
+          <div className="empty-gym">
+            <h3>Catch a training partner</h3>
+            <p>Look for Flicker by the lamp in the plaza.</p>
+            <button className="gym-cta" onClick={onClose}>
+              Back to town
+            </button>
+          </div>
+        ) : step === 'lobby' ? (
+          <>
+            <div className="trainee">
+              <img src={SPECIES_BY_ID[pet.species].conceptArt} alt="" />
+              <label>
+                Training partner
+                <select aria-label="Training partner" value={pet.id} disabled={!!draft} onChange={(e) => select(e.target.value)}>
+                  {list.map((p, i) => (
+                    <option key={p.id} value={p.id}>
+                      {formName(p)} · Lv. {getCreatureLevelAndProgress(p.creatureXp ?? 0).level} · #{i + 1}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {post && <div className="gym-budget">
+              <div><strong>Specialization · {spent} / {Math.max(spent,TRAINING_BUDGET)}</strong>
+                {spent>0 && <button onClick={()=>edit(draft?undefined:{...pet.trainedStats})}>{draft?'Cancel':'Retrain'}</button>}
+              </div>
+              <small>{draft?spare+' points left to assign. Remove a point to move it elsewhere.':
+                full?'Budget filled. Retrain for free or play for a personal best.':'Earn points in drills. Each stat can gain up to '+POST_FINAL_STAT_CAP_PER_STAT+'.'}</small>
+              {draft && TRAINING_STATS.map(stat=>{
+                const n=draft[stat]??0;
+                const add=(delta:number)=>edit({...draft,[stat]:n+delta});
+                return <div key={stat}><span>{stat}</span>
+                  <button aria-label={'Decrease '+stat} disabled={!n} onClick={()=>add(-1)}>−</button>
+                  <b>{n}</b>
+                  <button aria-label={'Increase '+stat} disabled={!spare||n>=POST_FINAL_STAT_CAP_PER_STAT} onClick={()=>add(1)}>+</button>
+                </div>
+              })}
+              {draft&&<button className="gym-cta" disabled={!!spare} onClick={()=>{
+                onUpdateSave(retrain(saveData,pet.id,draft));edit(undefined);
+              }}>Apply changes</button>}
+            </div>}
+            {!draft&&<div className="gym-select">
+              <div className="gym-list">
+                {ids.map((id) => {
+                  const Icon = marks[id];
+                  return (
+                    <button
+                      key={id}
+                      aria-pressed={id === drill}
+                      onClick={() => {
+                        choose(id);
+                        soundEngine.arcade('land');
+                      }}
+                    >
+                      <Icon />
+                      <span>
+                        {drills[id].name}
+                        <small>{drills[id].stat}{post?' +'+(pet.trainedStats?.[drills[id].stat]??0):''}</small>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="gym-info">
+                <div className="exercise-banner">
+                  <Mark />
+                  <span>
+                    {config.stat} · {config.length}s
+                  </span>
+                  <h3>{config.name}</h3>
+                </div>
+                <div className="gym-explain">
+                  <b>{config.tip}</b>
+                  <p>{config.instructions}</p>
+                  <div className="gym-goals">
+                    {config.medals.map((v, i) => (
+                      <span key={v}>
+                        <Trophy size={16} color={tones[i]} />
+                        {v}
+                      </span>
+                    ))}
+                    <small>Best {saveData.gymRecords?.[config.stat] ?? 0}</small>
+                  </div>
+                  <small>
+                    {post
+                      ? full || (pet.trainedStats?.[config.stat] ?? 0) >= POST_FINAL_STAT_CAP_PER_STAT
+                        ? config.stat + ' training complete. Play for a personal best.'
+                        : 'Earn permanent ' + config.stat + ' points at 200 XP each.'
+                      : 'Medals earn creature and bond XP. Stat points unlock after final evolution.'}
+                  </small>
+                  <button className="gym-cta" onClick={start}>
+                    {bank < (post ? 200 : 1) || (post && (full || (pet.trainedStats?.[config.stat] ?? 0) >= POST_FINAL_STAT_CAP_PER_STAT))
+                      ? 'Practice'
+                      : 'Start training'}
+                  </button>
+                </div>
+              </div>
+            </div>}
+          </>
+        ) : step === 'active' ? (
+          <Training drill={drill} pet={pet} saveData={saveData} onDone={complete} />
+        ) : (
+          earned && (
+            <div className="gym-result" role="status">
+              <Trophy
+                size={54}
+                color={tones[config.medals.filter((n) => n <= earned.score).length - 1] || '#bad6d6'}
+              />
+              <h3>{earned.medal === 'none' ? 'Practice complete' : earned.medal + ' medal'}</h3>
+              <p>
+                {scoreLabel(earned.score, config.goal)} {earned.record ? ' · Personal best' : ''}
+              </p>
+              <div className="gym-payout">
+                <span>
+                  {earned.after ? '+' + earned.points + ' ' + earned.stat : '+' + earned.xp + ' creature XP'}
+                </span>
+                <span>+{earned.bond} bond XP</span>
+              </div>
+              <p>
+                {earned.full?'Training budget filled':earned.capped
+                  ? earned.stat + ' training complete'
+                  : earned.medal === 'none'
+                    ? 'Reach ' + config.medals[0] + ' for bronze'
+                    : earned.remaining + ' XP left in the bank'}
+              </p>
+              <button className="gym-cta" onClick={start}>
+                Play again
+              </button>
+              <button className="gym-other" onClick={back}>
+                Choose another exercise
+              </button>
+            </div>
+          )
+        )}
+      </section>
     </div>
   );
-};
+}
